@@ -99,6 +99,7 @@ namespace StandaloneStreamChat::Chat {
         std::unique_ptr<ChatService> service;
         switch (platform) {
             case ChatPlatform::Twitch:
+                _twitchInput = config.twitchChannel;
                 if (config.enableTwitch && !config.twitchChannel.empty())
                     service = std::make_unique<TwitchIrcClient>(config.twitchChannel, onMessage, onStatus);
                 break;
@@ -231,6 +232,9 @@ namespace StandaloneStreamChat::Chat {
     }
 
     std::string ChatManager::ChannelId(ChatPlatform platform) const {
+        // The settings field changes a second before the old client is retired.
+        if (platform == ChatPlatform::Twitch && GetConfig().twitchChannel != _twitchInput)
+            return {};
         std::lock_guard lock(_lock);
         return _channelIds[SlotOf(platform)];
     }

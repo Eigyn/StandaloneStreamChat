@@ -40,6 +40,7 @@ namespace StandaloneStreamChat::Chat {
         /// The platform's live viewer count, or -1 if unknown, offline or not
         /// connected. Main thread.
         int Viewers(ChatPlatform platform) const;
+        /// Main thread. An edit awaiting reconnect has no channel id yet.
         std::string ChannelId(ChatPlatform platform) const;
 
         int Version() const;
@@ -64,6 +65,7 @@ namespace StandaloneStreamChat::Chat {
         int _version = 0;
         uint64_t _nextSequence = 0;
         std::array<int, PlatformSlots> _generations{};  // guarded by _lock
+        std::string _twitchInput;  // main thread, input used to start the current service
         std::array<std::string, PlatformSlots> _channelIds;  // guarded by _lock
         std::array<std::unique_ptr<ChatService>, PlatformSlots> _services;
         std::shared_ptr<RecentIds> _youTubeSeen;
