@@ -48,7 +48,8 @@ using namespace StandaloneStreamChat;
 std::string wire;
 bool received = false;
 int kickFrame = 0, pongs = 0;
-std::atomic<int> tokenCalls{0};
+std::atomic<int> tokenCalls{0}, pongsDuringRefresh{0};
+std::atomic<bool> refreshing{false};
 std::string imageBytes = "image bytes";
 std::string youTubeBody;  // replaces the default YouTube poll reply when set
 std::atomic<int> ffzStatus{200}, httpCalls{0}, channelCalls{0};
@@ -74,7 +75,11 @@ bool TlsConnection::Receive(std::string& out, int) {
 }
 WebSocket::WebSocket(std::atomic<bool> const& stopping) : _tls(stopping), _stopping(stopping) {}
 void WebSocket::Connect(std::string_view, std::vector<std::string> const&) {}
-void WebSocket::SendText(std::string_view text) { if (text == "{}") ++Fixture::pongs; }
+void WebSocket::SendText(std::string_view text) {
+    if (text != "{}") return;
+    ++Fixture::pongs;
+    if (Fixture::refreshing) ++Fixture::pongsDuringRefresh;
+}
 bool WebSocket::Receive(std::string& frame, int) {
     if (Fixture::kickFrame++ == 0)
         frame = R"({"connect":{"expires":true,"ttl":1}})";
@@ -117,6 +122,10 @@ HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_vi
     ++Fixture::httpCalls;
     if (url.ends_with("/auth/connection")) {
         if (++Fixture::tokenCalls == 1) return {200, R"({"data":{"token":"fixture"}})"};
+        Fixture::refreshing = true;
+        for (int i = 0; i < 100 && !Fixture::pongsDuringRefresh; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        Fixture::refreshing = false;
         return {503, ""};
     }
     if (url.find("youtube") != std::string::npos && !Fixture::youTubeBody.empty())
@@ -209,6 +218,7 @@ void OtherPlatforms() {
     try { kick.ReadChat(http, {"42", "1234", "fixture"}); }
     catch (std::exception const&) { Check(false, "a failed refresh must not drop a valid Kick session"); }
     Check(Fixture::tokenCalls == 2 && Fixture::pongs == 11, "Kick keeps handling pings after a failed token refresh");
+    Check(Fixture::pongsDuringRefresh > 0, "Kick answers pings while a token request is outstanding");
     kick._chatroomId = "1234";
     rapidjson::Document message;
     message.Parse(R"({"id":"k1","content":"hello @fixture [emote:1:Hi]","sender":{"id":42,"username":"Alice","identity":{"badges_v2":[{"badge_type":"subscriber","name":"Subscriber","image_url":"https://fixture/kick.png","selected":true},{"badge_type":"moderator","selected":false}]}}})");

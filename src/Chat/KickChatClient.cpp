@@ -10,6 +10,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <future>
 #include <random>
 #include <stdexcept>
 
@@ -323,12 +324,14 @@ namespace StandaloneStreamChat::Chat {
         using Clock = std::chrono::steady_clock;
         std::optional<Clock::time_point> refreshAt;
         Clock::time_point expiresAt{};
+        std::future<std::string> pendingToken;
         int refreshId = 0;
         auto retryRefresh = [&] {
             auto now = Clock::now();
             if (now >= expiresAt)
                 throw std::runtime_error("guest token expired");
-            refreshAt = std::min(expiresAt, now + std::chrono::seconds(5));
+            auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(expiresAt - now);
+            refreshAt = now + std::clamp(remaining / 2, std::chrono::milliseconds(250), std::chrono::milliseconds(5000));
         };
         auto scheduleRefresh = [&](Json::Value const* reply) {
             refreshId = 0;
@@ -362,9 +365,22 @@ namespace StandaloneStreamChat::Chat {
                 if (now >= expiresAt)
                     throw std::runtime_error("guest token expired");
                 refreshAt.reset();
+                // Keep reading pings on this socket. A single owned task fetches
+                // credentials on its own HTTP handle and observes the same stop flag.
+                try {
+                    pendingToken = std::async(std::launch::async, [this, clientId] {
+                        Net::HttpClient refreshHttp(_stopping);
+                        return GuestToken(refreshHttp, clientId);
+                    });
+                } catch (std::exception const& ex) {
+                    DEBUG("Kick: could not start token refresh: {}", ex.what());
+                    retryRefresh();
+                }
+            }
+            if (pendingToken.valid() && pendingToken.wait_for(Clock::duration::zero()) == std::future_status::ready) {
                 std::string replacement;
                 try {
-                    replacement = GuestToken(http, clientId);
+                    replacement = pendingToken.get();
                 } catch (std::exception const& ex) {
                     if (_stopping) return;
                     DEBUG("Kick: guest token refresh failed: {}", ex.what());
