@@ -108,7 +108,7 @@ HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::st
     if (url.find("api.beatsaver.com/maps/id/") != std::string::npos)
         return {200, R"({"id":"1a2b","name":"Fallback","metadata":{"songName":"Song","songAuthorName":"Artist","levelAuthorName":"Mapper","duration":245},)"
                      R"("stats":{"score":0.62},"versions":[{"hash":"0123456789ABCDEF0123456789abcdef01234567","downloadURL":"https://fixture/map.zip",)"
-                     R"("createdAt":"2024-01-01T00:00:00Z","diffs":[{"nps":7.5},{"nps":3.4}]}]})"};
+                     R"("createdAt":"2024-01-01T00:00:00Z","diffs":[{"nps":7.5},{"notes":0,"nps":0,"characteristic":"Lightshow"},{"nps":3.4}]}]})"};
     if (url.find("betterttv") != std::string::npos) return {200, "[]"};
     if (url.find("frankerfacez") != std::string::npos) return {200, R"({"sets":{}})"};
     return {200, R"({"emotes":[]})"};

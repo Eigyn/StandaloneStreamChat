@@ -41,6 +41,8 @@ namespace StandaloneStreamChat::Requests {
                 return -1.0f;
             double lowest = -1.0;
             for (auto const& diff : diffs->GetArray()) {
+                if (Number(Json::Get(&diff, "notes"), -1.0) == 0)
+                    continue;
                 double nps = Number(Json::Get(&diff, "nps"), -1.0);
                 if (nps >= 0.0 && (lowest < 0.0 || nps < lowest))
                     lowest = nps;
