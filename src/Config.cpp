@@ -42,6 +42,26 @@ namespace StandaloneStreamChat {
                 out = it->value.GetInt();
         }
 
+        // A missing key is an older config. A present but unreadable key must
+        // not enable requests or reverse which viewers/messages are allowed.
+        bool ReadFilterMode(rapidjson::Value const& obj, char const* key, bool& allow) {
+            auto it = obj.FindMember(key);
+            if (it == obj.MemberEnd())
+                return true;
+            auto const& value = it->value;
+            if (value.IsBool())
+                allow = value.GetBool();
+            else if (value.IsUint() && value.GetUint() <= 1)
+                allow = value.GetUint() == 1;
+            else if (value == "true" || value == "1")
+                allow = true;
+            else if (value == "false" || value == "0")
+                allow = false;
+            else
+                return false;
+            return true;
+        }
+
         // Lowercase and trimmed, as the Filters tab adds them; anything else in the file is fixed up.
         void Read(rapidjson::Value const& obj, char const* key, std::vector<std::string>& out) {
             auto it = obj.FindMember(key);
@@ -195,8 +215,10 @@ namespace StandaloneStreamChat {
         Read(doc, "PlayingPositionZ", config.playingPositionZ);
         Read(doc, "PlayingRotationX", config.playingRotationX);
         Read(doc, "PlayingRotationY", config.playingRotationY);
-        Read(doc, "EnableSongRequests", config.enableSongRequests);
-        Read(doc, "WhoCanRequest", config.whoCanRequest);
+        if (auto it = doc.FindMember("EnableSongRequests"); it != doc.MemberEnd())
+            config.enableSongRequests = it->value.IsTrue();
+        if (auto it = doc.FindMember("WhoCanRequest"); it != doc.MemberEnd())
+            config.whoCanRequest = it->value.IsInt() ? it->value.GetInt() : Requests::BroadcasterOnly;
         if (!Requests::IsWhoCanRequest(config.whoCanRequest)) {
             WARNING("WhoCanRequest {} is not 0, 1 or 2; only the broadcaster can request", config.whoCanRequest.Get());
             config.whoCanRequest = Requests::BroadcasterOnly;
@@ -210,10 +232,16 @@ namespace StandaloneStreamChat {
         Read(doc, "MaxNps", config.maxNps);
         Read(doc, "PersistRequestQueue", config.persistRequestQueue);
         Read(doc, "FilterUsers", config.filterUsers);
-        Read(doc, "FilterUsersAllow", config.filterUsersAllow);
         Read(doc, "FilterWords", config.filterWords);
-        Read(doc, "FilterWordsAllow", config.filterWordsAllow);
-        Read(doc, "HideCommands", config.hideCommands);
+        bool userMode = ReadFilterMode(doc, "FilterUsersAllow", config.filterUsersAllow);
+        bool wordMode = ReadFilterMode(doc, "FilterWordsAllow", config.filterWordsAllow);
+        if ((!userMode && !config.filterUsers.empty()) || (!wordMode && !config.filterWords.empty())) {
+            // Neither list mode is safe to guess. Require a settings review before reconnecting.
+            WARNING("Unreadable filter mode. Check Filters before re-enabling chat channels.");
+            config.enableTwitch = config.enableYouTube = config.enableKick = false;
+        }
+        if (auto it = doc.FindMember("HideCommands"); it != doc.MemberEnd())
+            config.hideCommands = !it->value.IsFalse();
         ApplyFilterConfig();
     }
 
