@@ -333,8 +333,7 @@ namespace StandaloneStreamChat::Requests {
         std::lock_guard lock(_lock);
         auto removed = std::erase_if(_queue, [&](Entry const& entry) {
             auto const& request = entry.request;
-            if (IsInProgress(request.status) ||
-                !Chat::MatchesChannel(event, request.platform, request.sourceChannelId, request.sourceChannelName))
+            if (!Chat::MatchesChannel(event, request.platform, request.sourceChannelId, request.sourceChannelName))
                 return false;
             switch (event.event) {
                 case Chat::ChatEvent::RemoveMessage:
@@ -816,6 +815,19 @@ namespace StandaloneStreamChat::Requests {
         auto& install = *_install;
         auto id = install.id;
         auto now = Now();
+        // Moderation removes the row immediately, including from the next save.
+        // Drain an outstanding download before allowing another install.
+        if (install.stage != Stage::Downloading) {
+            bool removed;
+            {
+                std::lock_guard lock(_lock);
+                removed = !FindLocked(id);
+            }
+            if (removed) {
+                FinishInstall(std::nullopt);
+                return;
+            }
+        }
         switch (install.stage) {
             case Stage::Checking:
                 if (SongCore::API::Loading::AreSongsRefreshing()) {
@@ -844,6 +856,8 @@ namespace StandaloneStreamChat::Requests {
                 auto result = _installer->Take();
                 if (!result || result->id != id)
                     return;
+                // A successful download advances only on the next frame, which
+                // rechecks the request before starting any refresh or selection.
                 if (!result->ok) {
                     FinishInstall(RequestStatus::Failed, result->error);
                     return;
@@ -960,11 +974,11 @@ namespace StandaloneStreamChat::Requests {
                 _install.reset();
                 std::lock_guard lock(_lock);
                 if (auto entry = FindLocked(id)) {
+                    _opened = true;
                     NoticeLocked("Map selected: " + entry->request.songName + " (requested by " + entry->request.requester + ")");
                     _queue.erase(_queue.begin() + (entry - _queue.data()));
                     ChangedLocked(true);
                 }
-                _opened = true;
                 return;
             }
         }
