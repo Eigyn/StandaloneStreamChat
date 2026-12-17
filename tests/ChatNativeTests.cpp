@@ -173,6 +173,19 @@ void Moderation() {
     SetFilters({}, {}, false);
     std::cout << "PASS Twitch moderation scope, identity, Unicode action emotes, badges, bits and mentions\n";
 }
+void EarlyTwitchClose() {
+    std::vector<std::string> reports;
+    int visible = 0;
+    TwitchIrcClient client("fixture", [](ChatMessage) {}, [&](std::string line, bool show) {
+        reports.push_back(std::move(line));
+        visible += show;
+        if (reports.size() == 4) client.RequestStop();
+    });
+    Fixture::wire.clear();
+    Fixture::received = false;
+    client.Run();
+    Check(reports.back().ends_with("retrying in 2s") && visible == 2, "early Twitch closes back off within one outage");
+}
 void OtherPlatforms() {
     std::atomic<bool> stop{false}; Net::HttpClient http(stop);
     YouTubeChatClient youtube("@fixture", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
@@ -625,6 +638,6 @@ int main(int argc, char** argv) {
         return 0;
     }
     EmoteInputBounds(); RequestPermissions(); RequestLimits(); ChatFilters(); StatusLines(); RichTextEscape(); Watchdog(); UpdateNotice();
-    Moderation(); OtherPlatforms(); Resources(); GifAndReferences(); Backpressure(); OversizedImages();
+    Moderation(); EarlyTwitchClose(); OtherPlatforms(); Resources(); GifAndReferences(); Backpressure(); OversizedImages();
     std::cout << "All chat native tests passed; external network traffic: none.\n";
 }

@@ -127,8 +127,12 @@ namespace StandaloneStreamChat::Chat {
             _joined = false;
             try {
                 ConnectAndRead();
-                // Server closed the connection or asked us to reconnect.
-                delaySeconds = 1;
+                if (_stopping)
+                    break;
+                if (_joined)
+                    delaySeconds = 1;
+                else
+                    Report(StatusKind::Problem, fmt::format("Twitch: disconnected before joining, retrying in {}s", delaySeconds));
             } catch (std::exception const& ex) {
                 if (_stopping)
                     break;
