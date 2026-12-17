@@ -26,7 +26,7 @@ namespace StandaloneStreamChat::Chat {
     std::string NormalizeFilterEntry(std::string_view text, bool word = false);
 
     /// Whether `text` holds `phrase` (lowercase) with no letter or digit
-    /// touching either end, ignoring ASCII case: "ass" isn't found in "class".
+    /// touching either end, ignoring case: "ass" isn't found in "class".
     bool ContainsPhrase(std::string_view text, std::string_view phrase);
 
     void SetFilters(FilterList users, FilterList words, bool hideCommands);

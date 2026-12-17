@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <locale.h>
 #include <mutex>
 #include <wctype.h>
@@ -12,12 +13,6 @@ namespace StandaloneStreamChat::Chat {
         std::mutex lock;
         FilterList users, words;
         bool hideCommands = false;
-
-        std::string Lower(std::string_view text) {
-            std::string lower(text);
-            std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
-            return lower;
-        }
 
         std::string_view Trim(std::string_view text) {
             auto isSpace = [](unsigned char c) { return std::isspace(c) != 0; };
@@ -41,7 +36,7 @@ namespace StandaloneStreamChat::Chat {
             return locale ? iswalnum_l(c, locale) : iswalnum(c);
         }
 
-        std::u32string PhraseText(std::string_view text) {
+        std::u32string LowerText(std::string_view text, bool phrase) {
             std::u32string result;
             auto locale = TextLocale();
             for (auto it = text.begin(); it != text.end();) {
@@ -53,15 +48,22 @@ namespace StandaloneStreamChat::Chat {
                     c = U'\ufffd';
                 }
                 // Non-breaking spaces aren't classified as whitespace by every libc.
-                if (c == 0xa0 || c == 0x2007 || c == 0x202f || (locale ? iswspace_l(c, locale) : iswspace(c))) {
+                if (phrase && (c == 0xa0 || c == 0x2007 || c == 0x202f || (locale ? iswspace_l(c, locale) : iswspace(c)))) {
                     if (!result.empty() && result.back() != U' ')
                         result.push_back(U' ');
                 } else {
-                    result.push_back(c < 128 ? std::tolower(static_cast<unsigned char>(c)) : c);
+                    result.push_back(locale ? towlower_l(c, locale) : towlower(c));
                 }
             }
-            if (!result.empty() && result.back() == U' ')
+            if (phrase && !result.empty() && result.back() == U' ')
                 result.pop_back();
+            return result;
+        }
+
+        std::string Lower(std::string_view text) {
+            auto lower = LowerText(text, false);
+            std::string result;
+            utf8::utf32to8(lower.begin(), lower.end(), std::back_inserter(result));
             return result;
         }
 
@@ -87,7 +89,7 @@ namespace StandaloneStreamChat::Chat {
     }
 
     bool ContainsPhrase(std::string_view text, std::string_view phrase) {
-        return Matches(PhraseText(text), PhraseText(phrase));
+        return Matches(LowerText(text, true), LowerText(phrase, true));
     }
 
     void SetFilters(FilterList newUsers, FilterList newWords, bool hide) {
@@ -108,8 +110,8 @@ namespace StandaloneStreamChat::Chat {
         }
         bool wordListed = false;
         if (!words.entries.empty()) {
-            auto text = PhraseText(message.text);
-            wordListed = Listed(words, [&](auto const& word) { return Matches(text, PhraseText(word)); });
+            auto text = LowerText(message.text, true);
+            wordListed = Listed(words, [&](auto const& word) { return Matches(text, LowerText(word, true)); });
         }
         if ((userListed && !users.allow) || (wordListed && !words.allow))
             return FilterResult::Block;

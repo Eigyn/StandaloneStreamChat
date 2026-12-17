@@ -551,6 +551,9 @@ void ChatFilters() {
               ContainsPhrase("spam\xff", "spam"), "Unicode boundaries, spaces and malformed UTF-8");
     Check(NormalizeFilterEntry(" @Everyone ", true) == "@everyone" && !ContainsPhrase("hi everyone", "@everyone") &&
               ContainsPhrase("hi @everyone", "@everyone"), "a word keeps its leading @");
+    SetFilters({{"éva"}, false}, {}, false);
+    ChatMessage accented; accented.author = "Éva";
+    Check(CheckFilters(accented) == FilterResult::Block, "non-ASCII case in a display name");
     SetFilters({{"nightbot", "ytuser"}, false}, {{"badword"}, false}, true);
     ChatMessage message;
     message.platform = ChatPlatform::Twitch;
