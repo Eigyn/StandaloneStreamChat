@@ -62,6 +62,16 @@ namespace StandaloneStreamChat::Chat {
             return std::string(value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1));
         }
 
+        std::string MentionName(std::string_view channel) {
+            if (!VideoIdFromInput(channel).empty() || (channel.starts_with("UC") && channel.size() == 24))
+                return {};
+            if (auto handle = channel.find("/@"); handle != channel.npos)
+                channel.remove_prefix(handle + 1);
+            else if (channel.find('/') != channel.npos)
+                return {};
+            return std::string(channel.substr(0, channel.find_first_of("/?#")));
+        }
+
         std::string BuildLiveUrl(std::string channel) {
             if (channel.starts_with("http://"))
                 channel.replace(0, 7, "https://");
@@ -248,7 +258,7 @@ namespace StandaloneStreamChat::Chat {
     }
 
     YouTubeChatClient::YouTubeChatClient(std::string_view channel, std::shared_ptr<RecentIds> seen, MessageHandler onMessage, StatusHandler onStatus)
-        : ChatService(std::move(onMessage), std::move(onStatus)), _channel(Trim(channel)), _seen(std::move(seen)) {}
+        : ChatService(std::move(onMessage), std::move(onStatus)), _channel(Trim(channel)), _mentionName(MentionName(_channel)), _seen(std::move(seen)) {}
 
     YouTubeChatClient::~YouTubeChatClient() { Stop(); }
 
@@ -307,7 +317,6 @@ namespace StandaloneStreamChat::Chat {
                             lastMessage = steady_clock::now();
                         message.channelId = videoId;
                         message.channelName = _channel;
-                        message.isMention = message.event == ChatEvent::Message && ContainsMention(message.text, _channel);
                         auto count = ++_messageCount;
                         if (count <= 5 || count % 100 == 0)
                             INFO("YouTube: received message #{} (from {})", count, message.author);
@@ -522,10 +531,17 @@ namespace StandaloneStreamChat::Chat {
                     continue;
                 }
                 auto item = Json::Path(&action, {"addChatItemAction", "item"});
-                if (auto message = ParseItem(item, *_seen, _startedUsec))
+                if (auto message = ParseItem(item, *_seen, _startedUsec)) {
+                    if (_mentionName.empty() && message->isBroadcaster && message->author != "unknown")
+                        _mentionName = message->author;
                     result.messages.push_back(std::move(*message));
+                }
             }
         }
+        // A later action in the same poll can identify the broadcaster.
+        for (auto& message : result.messages)
+            if (message.event == ChatEvent::Message)
+                message.isMention = ContainsMention(message.text, _mentionName);
         return result;
     }
 }

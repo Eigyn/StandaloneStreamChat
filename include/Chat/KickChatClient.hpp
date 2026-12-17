@@ -39,6 +39,7 @@ namespace StandaloneStreamChat::Chat {
 
         std::string _channel;  // slug, or a numeric chatroom id
         std::string _chatroomId;
+        std::string _mentionName;
         RecentIds _seen{300};
         int _messageCount = 0;
         bool _subscribed = false;  // the current connection reached the chatroom

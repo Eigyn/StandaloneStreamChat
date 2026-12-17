@@ -204,7 +204,8 @@ namespace StandaloneStreamChat::Chat {
     }
 
     KickChatClient::KickChatClient(std::string_view channel, MessageHandler onMessage, StatusHandler onStatus)
-        : ChatService(std::move(onMessage), std::move(onStatus)), _channel(NormalizeChannel(channel)) {}
+        : ChatService(std::move(onMessage), std::move(onStatus)), _channel(NormalizeChannel(channel)),
+          _mentionName(IsNumber(_channel) ? "" : _channel) {}
 
     KickChatClient::~KickChatClient() { Stop(); }
 
@@ -493,7 +494,6 @@ namespace StandaloneStreamChat::Chat {
         chat.color = Json::Scalar(Json::Get(identity, "color"));  // the panel validates it
         chat.text = std::move(text);
         chat.segments = std::move(segments);
-        chat.isMention = ContainsMention(chat.text, _channel);
         if (auto badges = Json::Get(identity, "badges"); Json::IsArray(badges)) {
             for (auto const& badge : badges->GetArray()) {
                 auto type = Json::Scalar(Json::Get(&badge, "type"));
@@ -516,6 +516,9 @@ namespace StandaloneStreamChat::Chat {
                                        Json::Scalar(Json::Get(&badge, "name")), Json::Scalar(Json::Get(&badge, "image_url"))});
             }
         }
+        if (chat.isBroadcaster && IsNumber(_channel))
+            _mentionName = Json::FirstScalar(sender, {"username", "slug"});
+        chat.isMention = ContainsMention(chat.text, _mentionName);
         for (auto& badge : chat.badges)
             badge.imageUrl = SizedBadgeUrl(std::move(badge.imageUrl));
 

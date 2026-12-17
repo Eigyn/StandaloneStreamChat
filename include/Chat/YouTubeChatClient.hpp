@@ -49,6 +49,7 @@ namespace StandaloneStreamChat::Chat {
         std::mutex _viewerSessionLock;
         ViewerSession _viewerSession;  // guarded by _viewerSessionLock
         std::string _channel;  // @handle, UC channel id, video id, or URL
+        std::string _mentionName;  // handle, or owner name learned from chat for ID inputs
         std::shared_ptr<RecentIds> _seen;
         std::string _apiKey;
         std::string _clientVersion;

@@ -213,6 +213,18 @@ void OtherPlatforms() {
     auto backlog = late.Poll(http);
     Check(backlog.valid && backlog.messages.size() == 1 && backlog.messages[0].messageId == "new", "YouTube skips chat sent before it started");
     Check(late.Poll(http).messages.empty(), "skipped YouTube backlog stays seen");
+    Fixture::youTubeBody = R"({"continuationContents":{"liveChatContinuation":{"actions":[)"
+                           R"({"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"v","message":{"runs":[{"text":"hey @fixture!"}]}}}}},)"
+                           R"({"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"o","authorName":{"simpleText":"@fixture"},"authorBadges":[{"liveChatAuthorBadgeRenderer":{"icon":{"iconType":"OWNER"}}}],"message":{"runs":[{"text":"hello"}]}}}}}]}}})";
+    for (auto input : {"https://www.youtube.com/@Fixture/live?x", "UCabcdefghijklmnopqrstuv", "abcdefghijk"}) {
+        YouTubeChatClient channel(input, std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
+        auto batch = channel.Poll(http);
+        Check(batch.messages.size() == 2 && batch.messages.front().isMention, "YouTube channel link or owner handle identifies mentions");
+    }
+    YouTubeChatClient linked("https://www.youtube.com/@Fixture/live?x", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
+    Fixture::youTubeBody = R"({"continuationContents":{"liveChatContinuation":{"actions":[{"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"link","message":{"runs":[{"text":"@fixture!"}]}}}}}]}}})";
+    auto linkBatch = linked.Poll(http);
+    Check(linkBatch.messages.size() == 1 && linkBatch.messages[0].isMention, "handle link works before the owner chats");
     Fixture::youTubeBody.clear();
     std::deque<ChatMessage> history;
     KickChatClient kick("fixture", [&](ChatMessage m) { if (m.event == ChatEvent::Message) history.push_back(std::move(m)); else ApplyModeration(history, m); }, [](std::string, bool) {});
@@ -235,6 +247,13 @@ void OtherPlatforms() {
     Check(history.size() == 2 && history[1].badges.size() == 1 &&
               history[1].badges[0].imageUrl == "https://ext.cdn.kick.com/chat/badges/founder.png?width=128",
           "Kick badge images are requested at badge size");
+    bool mentioned = false;
+    KickChatClient room("chatroom:42", [&](ChatMessage m) { mentioned = m.isMention; }, [](std::string, bool) {});
+    rapidjson::Document owner;
+    owner.Parse(R"({"id":"own","content":"hey","sender":{"username":"Fixture","identity":{"badges":[{"type":"broadcaster"}]}}})");
+    room.HandleChatMessage(&owner);
+    room.HandleChatMessage(&message);
+    Check(mentioned, "numeric Kick rooms use the broadcaster's name for mentions");
     std::cout << "PASS YouTube ordered removal actions and Kick badges/deletion\n";
 }
 void Resources() {
