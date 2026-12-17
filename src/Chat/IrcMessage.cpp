@@ -134,9 +134,9 @@ namespace StandaloneStreamChat::Chat {
             "#5F9EA0", "#1E90FF", "#FF69B4", "#8A2BE2", "#00FF7F",
         };
         // A stable hash of the name's UTF-8 bytes.
-        int hash = 0;
+        uint32_t hash = 0;
         for (unsigned char c : name)
-            hash = (hash * 31 + c) & 0x7FFFFFFF;
+            hash = (hash * 31u + c) & 0x7FFFFFFFu;
         return palette[hash % palette.size()];
     }
 

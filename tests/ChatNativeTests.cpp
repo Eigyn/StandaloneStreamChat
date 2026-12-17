@@ -171,6 +171,7 @@ void Moderation() {
     SetFilters({{"blocked"}, false}, {}, false);
     Check(messages.back().isNotice && CheckFilters(messages.back()) == FilterResult::Block, "USERNOTICE respects the login filter");
     SetFilters({}, {}, false);
+    Check(NameColorFor("someviewer") == "#9ACD32", "long names keep their fallback colour without signed overflow");
     std::cout << "PASS Twitch moderation scope, identity, Unicode action emotes, badges, bits and mentions\n";
 }
 void EarlyTwitchClose() {
