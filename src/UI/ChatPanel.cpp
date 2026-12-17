@@ -888,9 +888,13 @@ namespace StandaloneStreamChat {
             RefreshViewerStrip();
 
         auto& requests = Requests::SongRequestManager::Instance();
-        if (requests.TakeAdded() && !_requestsMode) {
-            _unreadRequests = true;
-            UpdateRequestsButton();
+        bool added = requests.TakeAdded();
+        if (!_requestsMode && (added || _unreadRequests)) {
+            bool unread = requests.Count() != 0;
+            if (_unreadRequests != unread) {
+                _unreadRequests = unread;
+                UpdateRequestsButton();
+            }
         }
         // Back to the feed once an accepted map opens.
         if (requests.TakeOpened() && _requestsMode)
