@@ -302,7 +302,8 @@ namespace StandaloneStreamChat::Requests {
                 return;
             }
             auto const& request = mine->request;
-            NoticeLocked(mention + " removed your request for " + (request.songName.empty() ? request.key : request.songName) + ".");
+            NoticeLocked(mention + " removed your request for " + (request.songName.empty() ? request.key : request.songName) + ".",
+                         "removed:" + user);
             _queue.erase(std::next(mine).base());
             _lastRequest.erase(user);
             ChangedLocked(true);
@@ -415,7 +416,7 @@ namespace StandaloneStreamChat::Requests {
         _added = true;
         ChangedLocked(true);
         INFO("Song request queued (#{}): {} by {}", _queue.size(), key, message.author);
-        NoticeLocked(fmt::format("Request added (#{}): {}", _queue.size(), key));
+        NoticeLocked(fmt::format("Request added (#{}): {}", _queue.size(), key), "added:" + user);
         return Enqueue::Ok;
     }
 
