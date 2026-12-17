@@ -340,7 +340,12 @@ namespace StandaloneStreamChat::Requests {
         std::lock_guard lock(_lock);
         auto removed = std::erase_if(_queue, [&](Entry const& entry) {
             auto const& request = entry.request;
-            if (!Chat::MatchesChannel(event, request.platform, request.sourceChannelId, request.sourceChannelName))
+            // YouTube supplies a video ID, which changes with each broadcast.
+            // User purges follow the configured channel across those videos.
+            bool sameYouTubeChannel = event.event == Chat::ChatEvent::RemoveUser &&
+                                      event.platform == ChatPlatform::YouTube && request.platform == event.platform &&
+                                      !event.channelName.empty() && event.channelName == request.sourceChannelName;
+            if (!sameYouTubeChannel && !Chat::MatchesChannel(event, request.platform, request.sourceChannelId, request.sourceChannelName))
                 return false;
             switch (event.event) {
                 case Chat::ChatEvent::RemoveMessage:
