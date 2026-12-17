@@ -247,7 +247,9 @@ namespace StandaloneStreamChat::Chat {
                     auto badgeRenderer = Json::Get(&badge, "liveChatAuthorBadgeRenderer");
                     auto label = Json::Scalar(Json::Get(badgeRenderer, "tooltip"));
                     auto thumbnails = Json::Path(badgeRenderer, {"customThumbnail", "thumbnails"});
-                    auto url = Json::IsArray(thumbnails) && !thumbnails->Empty() ? Json::Scalar(Json::Get(&(*thumbnails)[0], "url")) : std::string();
+                    auto url = Json::IsArray(thumbnails) && !thumbnails->Empty()
+                                   ? Json::Scalar(Json::Get(&(*thumbnails)[thumbnails->Size() - 1], "url"))
+                                   : std::string();
                     if (chat.badges.size() < 16)
                         chat.badges.push_back({icon.empty() ? label : icon, "", label.empty() ? icon : label, std::move(url)});
                 }
