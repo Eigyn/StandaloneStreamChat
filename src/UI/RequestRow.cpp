@@ -115,12 +115,13 @@ namespace {
                 break;
         }
 
-        text += "<color=#DDDDDD>" + UI::Escape(request.songName) + "</color><color=#999999>";
+        if (!request.songName.empty())
+            text += "<color=#DDDDDD>" + UI::Escape(request.songName) + "</color><color=#999999> · </color>";
         if (!request.songAuthor.empty())
-            text += " · " + UI::Escape(request.songAuthor);
+            text += "<color=#999999>" + UI::Escape(request.songAuthor) + " · </color>";
         if (!request.mapper.empty())
-            text += " · " + UI::Escape(request.mapper);
-        text += " · </color><color=#7FD4FF>" + request.key + "</color>";
+            text += "<color=#999999>" + UI::Escape(request.mapper) + " · </color>";
+        text += "<color=#7FD4FF>" + request.key + "</color>";
         if (request.status == RequestStatus::NotFound)
             text += " <color=#FF6B6B>[not found]</color>";
         else if (request.status == RequestStatus::Failed || request.status == RequestStatus::Unplayable)
