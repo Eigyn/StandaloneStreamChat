@@ -63,7 +63,7 @@ namespace {
     using Chat::ChatPlatform;
 
     // Only the newest messages can fit on the panel; cap the rows kept.
-    constexpr size_t MaxRenderedMessages = 40;
+    constexpr size_t DefaultRenderedMessages = 40;
     constexpr float RowSpacing = 0.6f;
     // FitRowHeights grows a row past TMP's layout height by at most this
     // many font sizes, or this share of the row, whichever is more.
@@ -724,7 +724,13 @@ namespace StandaloneStreamChat {
     }
 
     void ChatPanel::SyncRows(std::vector<ChatMessage> const& messages) {
-        size_t first = messages.size() > MaxRenderedMessages ? messages.size() - MaxRenderedMessages : 0;
+        // Budget for short, single-line messages on tall panels. The history
+        // itself bounds the work even for hand-edited sizes.
+        auto const& config = GetConfig();
+        size_t limit = DefaultRenderedMessages;
+        while (limit < messages.size() && limit * (config.fontSize + RowSpacing) < config.panelHeight)
+            ++limit;
+        size_t first = messages.size() > limit ? messages.size() - limit : 0;
         std::span<ChatMessage const> target(messages.begin() + first, messages.end());
         std::vector<uint64_t> rowIds;
         for (auto const& message : target) rowIds.push_back(message.sequence);
