@@ -55,7 +55,7 @@ namespace StandaloneStreamChat::Requests {
         int rating = static_cast<int>(std::lround(map.rating * 100.0f));
         if (minRatingPercent > 0 && map.rating >= 0.0f && rating < minRatingPercent)
             return "rated " + std::to_string(rating) + "%, below " + std::to_string(minRatingPercent) + "%";
-        if (maxLengthMinutes > 0 && map.durationSeconds > maxLengthMinutes * 60) {
+        if (maxLengthMinutes > 0 && map.durationSeconds > maxLengthMinutes * 60LL) {
             int seconds = map.durationSeconds % 60;
             return std::to_string(map.durationSeconds / 60) + (seconds < 10 ? ":0" : ":") + std::to_string(seconds) + " long, over " +
                    std::to_string(maxLengthMinutes) + " min";

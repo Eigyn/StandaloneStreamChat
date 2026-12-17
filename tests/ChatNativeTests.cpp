@@ -8,6 +8,7 @@
 #include <functional>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -536,6 +537,7 @@ void RequestLimits() {
     Check(MapFilterReason(map, 0, 4, 0.0f) == "4:05 long, over 4 min" && MapFilterReason(map, 0, 5, 0.0f).empty(), "maximum length");
     Check(MapFilterReason(map, 0, 0, 3.0f) == "easiest difficulty 3.4 NPS, over 3.0" && MapFilterReason(map, 0, 0, 3.5f).empty(),
           "maximum NPS checks the easiest difficulty");
+    Check(MapFilterReason(map, 0, std::numeric_limits<int>::max(), 0).empty(), "large length limit cannot wrap");
     Check(MapFilterReason(MapInfo{}, 90, 1, 1.0f).empty(), "stats BeatSaver didn't give never reject a map");
     std::cout << "PASS request commands and map filters\n";
 }
