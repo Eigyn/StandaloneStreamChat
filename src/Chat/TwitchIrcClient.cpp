@@ -104,20 +104,10 @@ namespace StandaloneStreamChat::Chat {
                 segments.push_back({text.substr(pos)});
             return segments;
         }
-
-        std::string NormalizeChannel(std::string_view channel) {
-            std::string out;
-            for (char c : channel) {
-                if (std::isspace(static_cast<unsigned char>(c)) || (out.empty() && c == '#'))
-                    continue;
-                out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-            }
-            return out;
-        }
     }
 
     TwitchIrcClient::TwitchIrcClient(std::string_view channel, MessageHandler onMessage, StatusHandler onStatus)
-        : ChatService(std::move(onMessage), std::move(onStatus)), _channel(NormalizeChannel(channel)) {}
+        : ChatService(std::move(onMessage), std::move(onStatus)), _channel(TwitchLogin(channel)) {}
 
     TwitchIrcClient::~TwitchIrcClient() { Stop(); }
 

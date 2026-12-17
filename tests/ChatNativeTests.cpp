@@ -185,6 +185,8 @@ void Moderation() {
     std::cout << "PASS Twitch moderation scope, identity, Unicode action emotes, badges, bits and mentions\n";
 }
 void EarlyTwitchClose() {
+    for (auto input : {" #Fixture ", "@Fixture", "https://www.twitch.tv/Fixture/?ref=test", "twitch.tv/fixture"})
+        Check(TwitchIrcClient(input, [](ChatMessage) {}, [](std::string, bool) {})._channel == "fixture", "normalize Twitch inputs");
     std::vector<std::string> reports;
     int visible = 0;
     TwitchIrcClient client("fixture", [](ChatMessage) {}, [&](std::string line, bool show) {

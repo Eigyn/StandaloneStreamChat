@@ -1,5 +1,6 @@
 #include "Chat/ThirdPartyEmotes.hpp"
 #include "Chat/ChatMessage.hpp"
+#include "Chat/MessageMetadata.hpp"
 #include "Chat/Json.hpp"
 #include "Net/HttpClient.hpp"
 #include "logging.hpp"
@@ -20,14 +21,6 @@ namespace StandaloneStreamChat::Chat {
                 doc.Parse(response.body.c_str(), response.body.size());
                 return doc.HasParseError() ? Fetch::Retry : Fetch::Data;
             } catch (std::exception const& ex) { DEBUG("Chat resources {}: {}", url, ex.what()); return Fetch::Retry; }
-        }
-        std::string Login(std::string_view value) {
-            std::string result;
-            for (unsigned char c : value) {
-                if (std::isspace(c) || (result.empty() && (c == '#' || c == '@'))) continue;
-                result.push_back(static_cast<char>(std::tolower(c)));
-            }
-            return result;
         }
         void Add(EmoteMap& map, std::string name, std::string key, std::string url, std::string animated = {}) {
             if (map.size() < MaxProviderEmotes && !name.empty() && !url.empty())
@@ -104,7 +97,7 @@ namespace StandaloneStreamChat::Chat {
     }
 
     void ThirdPartyEmotes::EnsureLoaded(std::string const& channel, bool emotesEnabled, std::string const& twitchId, bool badgesEnabled) {
-        auto login = Login(channel);
+        auto login = TwitchLogin(channel);
         auto wanted = login + (emotesEnabled ? "|e1" : "|e0") + (badgesEnabled ? "|b1|" : "|b0|") + twitchId;
         auto now = std::chrono::steady_clock::now();
         Cache cache;

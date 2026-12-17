@@ -2,6 +2,7 @@
 #include <cctype>
 #include <cstdint>
 #include <charconv>
+#include <string>
 #include <string_view>
 
 namespace StandaloneStreamChat::Chat {
@@ -9,6 +10,19 @@ namespace StandaloneStreamChat::Chat {
         uint64_t value = 0;
         auto result = std::from_chars(text.data(), text.data() + text.size(), value);
         return result.ec == std::errc{} && result.ptr == text.data() + text.size() ? value : 0;
+    }
+
+    // IRC, viewer counts and third-party resources must use the same login.
+    inline std::string TwitchLogin(std::string_view input) {
+        std::string login;
+        for (unsigned char c : input)
+            if (!std::isspace(c))
+                login.push_back(static_cast<char>(std::tolower(c)));
+        for (std::string_view prefix : {"https://", "http://", "www.", "m.", "twitch.tv/"})
+            if (login.starts_with(prefix))
+                login.erase(0, prefix.size());
+        login.erase(0, login.find_first_not_of("@#"));
+        return login.substr(0, login.find_first_of("/?#"));
     }
 
     inline bool ContainsMention(std::string_view text, std::string_view login) {
