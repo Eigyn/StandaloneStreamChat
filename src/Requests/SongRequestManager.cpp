@@ -363,19 +363,28 @@ namespace StandaloneStreamChat::Requests {
         if (auto last = _lastRequest.find(user); !trusted && cooldown > 0s && last != _lastRequest.end() && now - last->second < cooldown)
             return Enqueue::OnCooldown;
         auto capacity = trusted ? QueueCapacity : std::clamp<size_t>(std::max(0, config.maxQueueSize.Get()), 1, QueueCapacity);
-        if (_queue.size() >= capacity)
+        auto live = [](Entry const& e) {
+            auto status = e.request.status;
+            return status != RequestStatus::NotFound && status != RequestStatus::Failed && status != RequestStatus::Unplayable;
+        };
+        if (static_cast<size_t>(std::count_if(_queue.begin(), _queue.end(), live)) >= capacity)
             return Enqueue::QueueFull;
-        // A not-found or failed entry doesn't block asking for the same map again.
         if (!config.allowDuplicates && std::any_of(_queue.begin(), _queue.end(), [&](Entry const& e) {
-                return e.request.key == key && e.request.status != RequestStatus::NotFound &&
-                       e.request.status != RequestStatus::Failed && e.request.status != RequestStatus::Unplayable;
+                return live(e) && e.request.key == key;
             }))
             return Enqueue::Duplicate;
         if (!trusted && config.maxRequestsPerUser > 0) {
-            auto mine = std::count_if(_queue.begin(), _queue.end(), [&](Entry const& e) { return SameRequester(e.request, message); });
+            auto mine = std::count_if(_queue.begin(), _queue.end(), [&](Entry const& e) {
+                return live(e) && SameRequester(e.request, message);
+            });
             if (mine >= config.maxRequestsPerUser)
                 return Enqueue::TooManyPerUser;
         }
+
+        // Keep the physical list bounded as well. At least one row is inactive
+        // here because the live count is below capacity.
+        if (_queue.size() >= QueueCapacity)
+            _queue.erase(std::find_if_not(_queue.begin(), _queue.end(), live));
 
         Entry entry;
         entry.request.id = ++_nextId;
