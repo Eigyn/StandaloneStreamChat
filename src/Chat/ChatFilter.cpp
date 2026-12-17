@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <locale.h>
 #include <mutex>
+#include <wctype.h>
+#include <utf8.h>
 
 namespace StandaloneStreamChat::Chat {
     namespace {
@@ -27,8 +30,53 @@ namespace StandaloneStreamChat::Chat {
 
         std::string_view WithoutAt(std::string_view name) { return name.starts_with('@') ? Trim(name.substr(1)) : name; }
 
-        // Bytes of UTF-8 characters count as letters, so a word inside a longer non-English word doesn't match.
-        bool IsWordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || (static_cast<unsigned char>(c) & 0x80); }
+        // Leave Unity's process locale alone. Both Bionic and glibc provide C.UTF-8.
+        locale_t TextLocale() {
+            static locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
+            return locale;
+        }
+
+        bool IsWordChar(char32_t c) {
+            auto locale = TextLocale();
+            return locale ? iswalnum_l(c, locale) : iswalnum(c);
+        }
+
+        std::u32string PhraseText(std::string_view text) {
+            std::u32string result;
+            auto locale = TextLocale();
+            for (auto it = text.begin(); it != text.end();) {
+                char32_t c;
+                try {
+                    c = utf8::next(it, text.end());
+                } catch (utf8::exception const&) {
+                    ++it;
+                    c = U'\ufffd';
+                }
+                // Non-breaking spaces aren't classified as whitespace by every libc.
+                if (c == 0xa0 || c == 0x2007 || c == 0x202f || (locale ? iswspace_l(c, locale) : iswspace(c))) {
+                    if (!result.empty() && result.back() != U' ')
+                        result.push_back(U' ');
+                } else {
+                    result.push_back(c < 128 ? std::tolower(static_cast<unsigned char>(c)) : c);
+                }
+            }
+            if (!result.empty() && result.back() == U' ')
+                result.pop_back();
+            return result;
+        }
+
+        bool Matches(std::u32string_view text, std::u32string_view phrase) {
+            if (phrase.empty())
+                return false;
+            for (auto at = text.find(phrase); at != text.npos; at = text.find(phrase, at + 1)) {
+                auto end = at + phrase.size();
+                bool startFree = at == 0 || !IsWordChar(phrase.front()) || !IsWordChar(text[at - 1]);
+                bool endFree = end == text.size() || !IsWordChar(phrase.back()) || !IsWordChar(text[end]);
+                if (startFree && endFree)
+                    return true;
+            }
+            return false;
+        }
 
         bool Listed(FilterList const& list, auto matches) { return std::any_of(list.entries.begin(), list.entries.end(), matches); }
     }
@@ -36,18 +84,7 @@ namespace StandaloneStreamChat::Chat {
     std::string NormalizeFilterEntry(std::string_view text) { return Lower(WithoutAt(Trim(text))); }
 
     bool ContainsPhrase(std::string_view text, std::string_view phrase) {
-        if (phrase.empty())
-            return false;
-        auto lower = Lower(text);
-        for (auto at = lower.find(phrase); at != std::string::npos; at = lower.find(phrase, at + 1)) {
-            auto end = at + phrase.size();
-            // Only a letter or digit at the phrase's own edge needs a boundary there.
-            bool startFree = at == 0 || !IsWordChar(phrase.front()) || !IsWordChar(lower[at - 1]);
-            bool endFree = end == lower.size() || !IsWordChar(phrase.back()) || !IsWordChar(lower[end]);
-            if (startFree && endFree)
-                return true;
-        }
-        return false;
+        return Matches(PhraseText(text), PhraseText(phrase));
     }
 
     void SetFilters(FilterList newUsers, FilterList newWords, bool hide) {
@@ -66,7 +103,11 @@ namespace StandaloneStreamChat::Chat {
             auto login = Lower(message.authorLogin);
             userListed = Listed(users, [&](auto const& user) { return user == author || user == login; });
         }
-        bool wordListed = Listed(words, [&](auto const& word) { return ContainsPhrase(message.text, word); });
+        bool wordListed = false;
+        if (!words.entries.empty()) {
+            auto text = PhraseText(message.text);
+            wordListed = Listed(words, [&](auto const& word) { return Matches(text, PhraseText(word)); });
+        }
         if ((userListed && !users.allow) || (wordListed && !words.allow))
             return FilterResult::Block;
         if ((users.allow && !users.entries.empty() && !userListed) || (words.allow && !words.entries.empty() && !wordListed))

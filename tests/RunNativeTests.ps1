@@ -31,7 +31,7 @@ $downloader = 'namespace StandaloneStreamChat::UI { constexpr size_t MaxDownload
 [System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/Downloader-under-test.hpp'), $downloader, $utf8)
 $ndk = ([System.IO.File]::ReadAllText((Join-Path $qmodRoot 'bs-1.40.8/ndkpath.txt'))).Trim()
 $compiler = Join-Path $ndk 'toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android29-clang++.cmd'
-$includeArgs = @('-std=c++23','-O1','-DFMT_HEADER_ONLY','-include',$versionShim,'-I',(Join-Path $outputRoot 'shim'),'-I',(Join-Path $qmodRoot 'include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/beatsaber-hook/shared/rapidjson/include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/fmt/fmt/include'))
+$includeArgs = @('-std=c++23','-O1','-DFMT_HEADER_ONLY','-include',$versionShim,'-I',(Join-Path $outputRoot 'shim'),'-I',(Join-Path $qmodRoot 'include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/beatsaber-hook/shared/rapidjson/include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/fmt/fmt/include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/paper2_scotland2/shared/utfcpp/source'))
 function ConvertTo-WslPath([string]$Path) {
     if ($Path -notmatch '^([A-Za-z]):(.*)$') { return $Path }
     '/mnt/' + $Matches[1].ToLower() + $Matches[2].Replace('\', '/')

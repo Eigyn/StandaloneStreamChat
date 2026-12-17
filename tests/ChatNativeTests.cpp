@@ -495,6 +495,10 @@ void ChatFilters() {
     Check(ContainsPhrase("You ARE a Spammer!", "spammer") && ContainsPhrase("buy  followers", "buy  followers") && !ContainsPhrase("classic", "ass") &&
               !ContainsPhrase("caf\xc3\xa9", "caf") && ContainsPhrase("so :badEmote: wow", ":bademote:"),
           "words match whole words in any case");
+    Check(ContainsPhrase("“spam”…", "spam") && ContainsPhrase("😀spam😀", "spam") &&
+              ContainsPhrase("hi😀😀", "😀") && ContainsPhrase("buy   followers", "buy followers") &&
+              !ContainsPhrase("猫spam", "spam") && !ContainsPhrase("spam٣", "spam") &&
+              ContainsPhrase("spam\xff", "spam"), "Unicode boundaries, spaces and malformed UTF-8");
     SetFilters({{"nightbot", "ytuser"}, false}, {{"badword"}, false}, true);
     ChatMessage message;
     message.platform = ChatPlatform::Twitch;
