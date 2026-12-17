@@ -141,7 +141,8 @@ namespace StandaloneStreamChat::Songs {
                 state.phase = SelectionState::Phase::ChooseAll;
             }
             // Let presentation settle, but never pull the player out of another flow.
-            if (main->get_childFlowCoordinator().ptr() != static_cast<HMUI::FlowCoordinator*>(solo) || MenuState::ResultsShowing()) {
+            auto child = main->get_childFlowCoordinator();
+            if (!child || child.ptr() != static_cast<HMUI::FlowCoordinator*>(solo) || MenuState::ResultsShowing()) {
                 error = ReturnToMenu;
                 return SelectionResult::Failed;
             }
