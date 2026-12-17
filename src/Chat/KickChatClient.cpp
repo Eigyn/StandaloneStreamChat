@@ -322,13 +322,24 @@ namespace StandaloneStreamChat::Chat {
         // Guest tokens expire (the server says when); swap in a fresh one first.
         using Clock = std::chrono::steady_clock;
         std::optional<Clock::time_point> refreshAt;
-        auto scheduleRefresh = [&refreshAt](Json::Value const* reply) {
+        Clock::time_point expiresAt{};
+        int refreshId = 0;
+        auto retryRefresh = [&] {
+            auto now = Clock::now();
+            if (now >= expiresAt)
+                throw std::runtime_error("guest token expired");
+            refreshAt = std::min(expiresAt, now + std::chrono::seconds(5));
+        };
+        auto scheduleRefresh = [&](Json::Value const* reply) {
+            refreshId = 0;
+            refreshAt.reset();
             auto ttl = Json::Get(reply, "ttl");
             auto expires = Json::Get(reply, "expires");
             if (expires && expires->IsBool() && expires->GetBool() && ttl && ttl->IsInt() && ttl->GetInt() > 0) {
                 auto lifetime = std::chrono::milliseconds(static_cast<int64_t>(ttl->GetInt()) * 1000);
-                refreshAt = Clock::now() + std::max(lifetime - std::chrono::seconds(120),
-                                                     lifetime / 2);
+                auto now = Clock::now();
+                expiresAt = now + lifetime;
+                refreshAt = now + std::max(lifetime - std::chrono::seconds(120), lifetime / 2);
             }
         };
 
@@ -347,9 +358,22 @@ namespace StandaloneStreamChat::Chat {
                 auto limit = std::chrono::duration_cast<std::chrono::seconds>(watchdog.DeadAfter());
                 throw std::runtime_error(fmt::format("no data from the server in {}s", limit.count()));
             }
-            if (refreshAt && Clock::now() >= *refreshAt) {
+            if (refreshAt && now >= *refreshAt) {
+                if (now >= expiresAt)
+                    throw std::runtime_error("guest token expired");
                 refreshAt.reset();
-                socket.SendText(fmt::format(R"({{"id":{},"refresh":{{"token":{}}}}})", nextId++, Json::Quote(GuestToken(http, clientId))));
+                std::string replacement;
+                try {
+                    replacement = GuestToken(http, clientId);
+                } catch (std::exception const& ex) {
+                    if (_stopping) return;
+                    DEBUG("Kick: guest token refresh failed: {}", ex.what());
+                    retryRefresh();
+                }
+                if (!replacement.empty()) {
+                    refreshId = nextId++;
+                    socket.SendText(fmt::format(R"({{"id":{},"refresh":{{"token":{}}}}})", refreshId, Json::Quote(replacement)));
+                }
             }
 
             // A frame can carry several newline-separated replies.
@@ -366,8 +390,14 @@ namespace StandaloneStreamChat::Chat {
                 }
 
                 auto doc = ParseJson(std::string(line));
-                if (auto error = Json::Get(&doc, "error"))
+                if (auto error = Json::Get(&doc, "error")) {
+                    if (refreshId && Json::Scalar(Json::Get(&doc, "id")) == std::to_string(refreshId)) {
+                        refreshId = 0;
+                        retryRefresh();
+                        continue;
+                    }
                     throw std::runtime_error("server error: " + Json::Scalar(Json::Get(error, "message")));
+                }
 
                 if (auto connect = Json::Get(&doc, "connect")) {
                     scheduleRefresh(connect);

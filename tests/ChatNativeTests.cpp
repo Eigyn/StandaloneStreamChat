@@ -47,6 +47,8 @@ namespace Fixture {
 using namespace StandaloneStreamChat;
 std::string wire;
 bool received = false;
+int kickFrame = 0, pongs = 0;
+std::atomic<int> tokenCalls{0};
 std::string imageBytes = "image bytes";
 std::string youTubeBody;  // replaces the default YouTube poll reply when set
 std::atomic<int> ffzStatus{200}, httpCalls{0}, channelCalls{0};
@@ -72,8 +74,20 @@ bool TlsConnection::Receive(std::string& out, int) {
 }
 WebSocket::WebSocket(std::atomic<bool> const& stopping) : _tls(stopping), _stopping(stopping) {}
 void WebSocket::Connect(std::string_view, std::vector<std::string> const&) {}
-void WebSocket::SendText(std::string_view) {}
-bool WebSocket::Receive(std::string&, int) { return false; }
+void WebSocket::SendText(std::string_view text) { if (text == "{}") ++Fixture::pongs; }
+bool WebSocket::Receive(std::string& frame, int) {
+    if (Fixture::kickFrame++ == 0)
+        frame = R"({"connect":{"expires":true,"ttl":1}})";
+    else if (Fixture::kickFrame == 2) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(550));
+        frame = "{}";
+    } else if (Fixture::kickFrame <= 12) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        frame = "{}";
+    } else return false;
+    _receivedBytes += frame.size();
+    return true;
+}
 HttpClient::HttpClient(std::atomic<bool> const&) {}
 HttpClient::~HttpClient() = default;
 HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::string> const&, StopWhen) {
@@ -101,6 +115,10 @@ HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::st
 }
 HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_view, std::vector<std::string> const&) {
     ++Fixture::httpCalls;
+    if (url.ends_with("/auth/connection")) {
+        if (++Fixture::tokenCalls == 1) return {200, R"({"data":{"token":"fixture"}})"};
+        return {503, ""};
+    }
     if (url.find("youtube") != std::string::npos && !Fixture::youTubeBody.empty())
         return {200, Fixture::youTubeBody};
     if (url.find("youtube") != std::string::npos)
@@ -174,6 +192,9 @@ void OtherPlatforms() {
     Fixture::youTubeBody.clear();
     std::deque<ChatMessage> history;
     KickChatClient kick("fixture", [&](ChatMessage m) { if (m.event == ChatEvent::Message) history.push_back(std::move(m)); else ApplyModeration(history, m); }, [](std::string, bool) {});
+    try { kick.ReadChat(http, {"42", "1234", "fixture"}); }
+    catch (std::exception const&) { Check(false, "a failed refresh must not drop a valid Kick session"); }
+    Check(Fixture::tokenCalls == 2 && Fixture::pongs == 11, "Kick keeps handling pings after a failed token refresh");
     kick._chatroomId = "1234";
     rapidjson::Document message;
     message.Parse(R"({"id":"k1","content":"hello @fixture [emote:1:Hi]","sender":{"id":42,"username":"Alice","identity":{"badges_v2":[{"badge_type":"subscriber","name":"Subscriber","image_url":"https://fixture/kick.png","selected":true},{"badge_type":"moderator","selected":false}]}}})");
