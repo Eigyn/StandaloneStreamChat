@@ -26,6 +26,7 @@
 #include <random>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 
 namespace StandaloneStreamChat::Requests {
     namespace {
@@ -159,6 +160,10 @@ namespace StandaloneStreamChat::Requests {
                 writeSource("SourceMessageId", request.sourceMessageId);
                 writeSource("SourceChannelId", request.sourceChannelId);
                 writeSource("SourceChannelName", request.sourceChannelName);
+                if (request.checkMapFilters) {
+                    writer.Key("CheckMapFilters");
+                    writer.Bool(true);
+                }
                 if (request.status == RequestStatus::Failed) {
                     writer.Key("Retryable");
                     writer.Bool(true);
@@ -266,6 +271,8 @@ namespace StandaloneStreamChat::Requests {
             entry.request.sourceChannelId = Json::Scalar(Json::Get(&item, "SourceChannelId"));
             entry.request.sourceChannelName = Json::Scalar(Json::Get(&item, "SourceChannelName"));
             entry.request.platform = *platform;
+            auto pendingFilters = Json::Get(&item, "CheckMapFilters");
+            entry.request.checkMapFilters = pendingFilters && pendingFilters->IsTrue();
             entry.nextLookup = Clock::now();
             _queue.push_back(std::move(entry));
         }
@@ -397,7 +404,7 @@ namespace StandaloneStreamChat::Requests {
         entry.request.sourceChannelName = message.channelName;
         entry.request.platform = message.platform;
         entry.nextLookup = now;
-        entry.checkMapFilters = !trusted;
+        entry.request.checkMapFilters = !trusted;
         _queue.push_back(std::move(entry));
         _lastRequest[user] = now;
         _added = true;
@@ -534,8 +541,8 @@ namespace StandaloneStreamChat::Requests {
             return;  // denied while the lookup ran
         auto& request = entry->request;
         switch (lookup.outcome) {
-            case LookupOutcome::Found:
-                if (entry->checkMapFilters) {
+            case LookupOutcome::Found: {
+                if (request.checkMapFilters) {
                     auto const& config = GetConfig();
                     auto reason = MapFilterReason(lookup.info, config.minRatingPercent, config.maxLengthMinutes, config.maxNps);
                     if (!reason.empty()) {
@@ -553,8 +560,10 @@ namespace StandaloneStreamChat::Requests {
                 request.downloadUrl = lookup.info.downloadUrl;
                 request.status = RequestStatus::Ready;
                 request.detail.clear();
-                ChangedLocked(false);
+                bool checked = std::exchange(request.checkMapFilters, false);
+                ChangedLocked(checked);
                 break;
+            }
             case LookupOutcome::NotFound:
                 request.status = RequestStatus::NotFound;
                 request.detail = "not found";

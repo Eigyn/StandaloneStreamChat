@@ -34,6 +34,7 @@ namespace StandaloneStreamChat::Requests {
         std::string requesterLogin;
         std::string sourceMessageId, sourceChannelId, sourceChannelName;
         Chat::ChatPlatform platform = Chat::ChatPlatform::System;
+        bool checkMapFilters = false;  // persisted until a viewer's first successful lookup
         // Filled by the BeatSaver lookup.
         std::string songName;
         std::string songAuthor;
