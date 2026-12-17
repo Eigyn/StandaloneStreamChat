@@ -2,9 +2,13 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [switch]$RunOnQuest,
     [string]$AdbPath = '',
-    [string]$Serial = ''
+    [string]$Serial = '',
+    # Build and run on the PC (Ubuntu in WSL) under sanitizers; -Sanitize thread looks for data races.
+    [switch]$Wsl,
+    [string]$Sanitize = 'address,undefined'
 )
 $ErrorActionPreference = 'Stop'
+if ($Wsl -and $RunOnQuest) { throw 'Choose -Wsl or -RunOnQuest.' }
 $qmodRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $outputRoot = [System.IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path (Join-Path $outputRoot 'shim/Chat') -Force | Out-Null
@@ -28,6 +32,16 @@ $downloader = 'namespace StandaloneStreamChat::UI { constexpr size_t MaxDownload
 $ndk = ([System.IO.File]::ReadAllText((Join-Path $qmodRoot 'bs-1.40.8/ndkpath.txt'))).Trim()
 $compiler = Join-Path $ndk 'toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android29-clang++.cmd'
 $includeArgs = @('-std=c++23','-O1','-DFMT_HEADER_ONLY','-include',$versionShim,'-I',(Join-Path $outputRoot 'shim'),'-I',(Join-Path $qmodRoot 'include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/beatsaber-hook/shared/rapidjson/include'),'-I',(Join-Path $qmodRoot 'bs-1.40.8/extern/includes/fmt/fmt/include'))
+function ConvertTo-WslPath([string]$Path) {
+    if ($Path -notmatch '^([A-Za-z]):(.*)$') { return $Path }
+    '/mnt/' + $Matches[1].ToLower() + $Matches[2].Replace('\', '/')
+}
+function Invoke-Compiler {
+    if (-not $Wsl) { & $compiler @args; return }
+    # libc++ and unsigned char match the Quest build.
+    $pcFlags = '-stdlib=libc++', '-funsigned-char', '-g', "-fsanitize=$Sanitize", '-fno-sanitize-recover=all'
+    & wsl.exe -d Ubuntu --exec clang++ @pcFlags @($args | ForEach-Object { ConvertTo-WslPath $_ })
+}
 $units = @((Join-Path $PSScriptRoot 'ChatNativeTests.cpp'))
 foreach ($file in @('Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
 $objects = @()
@@ -35,14 +49,18 @@ $compileLog = Join-Path $outputRoot 'compile.log'
 Set-Content -LiteralPath $compileLog -Value ''
 foreach ($unit in $units) {
     $object = Join-Path $outputRoot (([System.IO.Path]::GetFileNameWithoutExtension($unit)) + '.o')
-    & $compiler @includeArgs -c $unit -o $object *>> $compileLog
+    Invoke-Compiler @includeArgs -c $unit -o $object *>> $compileLog
     if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $compileLog -Tail 30; throw 'Native test compilation failed.' }
     $objects += $object
 }
 $binary = Join-Path $outputRoot 'ssc-chat-native-tests'
-& $compiler -static-libstdc++ -pthread @objects -o $binary *>> $compileLog
+Invoke-Compiler -static-libstdc++ -pthread @objects -o $binary *>> $compileLog
 if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $compileLog -Tail 30; throw 'Native test linking failed.' }
 Write-Output 'Native tests compiled from production sources.'
+if ($Wsl) {
+    & wsl.exe -d Ubuntu --exec env UBSAN_OPTIONS=print_stacktrace=1 (ConvertTo-WslPath $binary) 2>&1 | Tee-Object -FilePath (Join-Path $outputRoot 'results.txt')
+    if ($LASTEXITCODE -ne 0) { throw ('Native tests failed: ' + $LASTEXITCODE) }
+}
 if ($RunOnQuest) {
     if (-not $AdbPath) { $AdbPath = (Get-Command adb -ErrorAction Stop).Source }
     $deviceArgs = @(); if ($Serial) { $deviceArgs = @('-s', $Serial) }
