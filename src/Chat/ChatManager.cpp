@@ -152,9 +152,6 @@ namespace StandaloneStreamChat::Chat {
             INFO("Chat: message from {} has emote {} ({})", message.author, emote->emoteKey, emote->text);
 
         bool viewerMessage = message.event == ChatEvent::Message && message.platform != ChatPlatform::System;
-        auto filter = viewerMessage ? CheckFilters(message) : FilterResult::Show;
-        if (filter == FilterResult::Block)
-            return;
 
         // A "!bsr" or "!wrongsong" also goes to the request queue, after it is
         // in the feed so the reply shows below it, and outside our lock.
@@ -169,6 +166,11 @@ namespace StandaloneStreamChat::Chat {
         {
             std::lock_guard lock(_lock);
             if (_generations[slot] != generation)
+                return;
+            // Serialize the decision and insertion with ApplyFilters. A command
+            // may have waited on the dispatch lock while a blocklist changed.
+            auto filter = viewerMessage ? CheckFilters(message) : FilterResult::Show;
+            if (filter == FilterResult::Block)
                 return;
             if (message.event == ChatEvent::ChannelIdentity) {
                 _channelIds[slot] = message.channelId;
