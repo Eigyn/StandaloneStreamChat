@@ -63,7 +63,7 @@ namespace StandaloneStreamChat {
         }
 
         // Lowercase and trimmed, as the Filters tab adds them; anything else in the file is fixed up.
-        void Read(rapidjson::Value const& obj, char const* key, std::vector<std::string>& out) {
+        void Read(rapidjson::Value const& obj, char const* key, std::vector<std::string>& out, bool words) {
             auto it = obj.FindMember(key);
             if (it == obj.MemberEnd() || !it->value.IsArray())
                 return;
@@ -71,7 +71,7 @@ namespace StandaloneStreamChat {
             for (auto const& item : it->value.GetArray()) {
                 if (!item.IsString())
                     continue;
-                auto entry = Chat::NormalizeFilterEntry({item.GetString(), item.GetStringLength()});
+                auto entry = Chat::NormalizeFilterEntry({item.GetString(), item.GetStringLength()}, words);
                 if (!entry.empty() && std::find(out.begin(), out.end(), entry) == out.end())
                     out.push_back(std::move(entry));
             }
@@ -231,8 +231,8 @@ namespace StandaloneStreamChat {
         Read(doc, "MaxLengthMinutes", config.maxLengthMinutes);
         Read(doc, "MaxNps", config.maxNps);
         Read(doc, "PersistRequestQueue", config.persistRequestQueue);
-        Read(doc, "FilterUsers", config.filterUsers);
-        Read(doc, "FilterWords", config.filterWords);
+        Read(doc, "FilterUsers", config.filterUsers, false);
+        Read(doc, "FilterWords", config.filterWords, true);
         bool userMode = ReadFilterMode(doc, "FilterUsersAllow", config.filterUsersAllow);
         bool wordMode = ReadFilterMode(doc, "FilterWordsAllow", config.filterWordsAllow);
         if ((!userMode && !config.filterUsers.empty()) || (!wordMode && !config.filterWords.empty())) {

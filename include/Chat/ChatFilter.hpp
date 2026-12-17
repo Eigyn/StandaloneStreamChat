@@ -22,7 +22,8 @@ namespace StandaloneStreamChat::Chat {
     };
 
     /// "  @Spam Bot " -> "spam bot": trimmed, lowercased, a leading '@' dropped.
-    std::string NormalizeFilterEntry(std::string_view text);
+    /// Word entries keep their leading '@'.
+    std::string NormalizeFilterEntry(std::string_view text, bool word = false);
 
     /// Whether `text` holds `phrase` (lowercase) with no letter or digit
     /// touching either end, ignoring ASCII case: "ass" isn't found in "class".

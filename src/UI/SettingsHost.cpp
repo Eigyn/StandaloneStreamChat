@@ -299,7 +299,7 @@ namespace StandaloneStreamChat {
 
     // One entry per Add, commas and all.
     void SettingsHost::AddFilterEntry(StringW text) {
-        auto entry = Chat::NormalizeFilterEntry(static_cast<std::string>(text));
+        auto entry = Chat::NormalizeFilterEntry(static_cast<std::string>(text), _filterWords);
         auto& entries = FilterEntries(_filterWords);
         if (entry.empty() || std::find(entries.begin(), entries.end(), entry) != entries.end())
             return;

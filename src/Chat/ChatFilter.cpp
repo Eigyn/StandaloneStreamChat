@@ -81,7 +81,10 @@ namespace StandaloneStreamChat::Chat {
         bool Listed(FilterList const& list, auto matches) { return std::any_of(list.entries.begin(), list.entries.end(), matches); }
     }
 
-    std::string NormalizeFilterEntry(std::string_view text) { return Lower(WithoutAt(Trim(text))); }
+    std::string NormalizeFilterEntry(std::string_view text, bool word) {
+        text = Trim(text);
+        return Lower(word ? text : WithoutAt(text));
+    }
 
     bool ContainsPhrase(std::string_view text, std::string_view phrase) {
         return Matches(PhraseText(text), PhraseText(phrase));

@@ -525,6 +525,8 @@ void ChatFilters() {
               ContainsPhrase("hi😀😀", "😀") && ContainsPhrase("buy   followers", "buy followers") &&
               !ContainsPhrase("猫spam", "spam") && !ContainsPhrase("spam٣", "spam") &&
               ContainsPhrase("spam\xff", "spam"), "Unicode boundaries, spaces and malformed UTF-8");
+    Check(NormalizeFilterEntry(" @Everyone ", true) == "@everyone" && !ContainsPhrase("hi everyone", "@everyone") &&
+              ContainsPhrase("hi @everyone", "@everyone"), "a word keeps its leading @");
     SetFilters({{"nightbot", "ytuser"}, false}, {{"badword"}, false}, true);
     ChatMessage message;
     message.platform = ChatPlatform::Twitch;
