@@ -311,7 +311,8 @@ namespace StandaloneStreamChat::Chat {
             event.messageId = message.Tag("id");
             event.userId = message.Tag("user-id");
             event.author = message.Tag("display-name");
-            if (event.author.empty()) event.author = message.Tag("login");
+            event.authorLogin = message.Tag("login");
+            if (event.author.empty()) event.author = event.authorLogin;
             if (event.author.empty()) event.author = "Twitch";
             event.color = message.Tag("color");
             event.text = message.Tag("system-msg");

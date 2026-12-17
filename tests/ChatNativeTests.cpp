@@ -148,6 +148,11 @@ void Moderation() {
     Check(ApplyModeration(redacted, deletion) && redacted.front().segments.empty() && redacted.front().bits == 0 &&
           !redacted.front().isMention && !redacted.front().isHighlighted, "deleted markers release old emotes and special-message metadata");
     Check(!ContainsMention("email@fixture.com @fixtureOther", "fixture") && ContainsMention("hey @FIXTURE!", "fixture"), "mention word boundaries");
+    Fixture::wire = "@display-name=Other;login=blocked;msg-id=resub;system-msg=Subscribed :tmi.twitch.tv USERNOTICE #fixture\r\n";
+    Fixture::received = false; client.ConnectAndRead();
+    SetFilters({{"blocked"}, false}, {}, false);
+    Check(messages.back().isNotice && CheckFilters(messages.back()) == FilterResult::Block, "USERNOTICE respects the login filter");
+    SetFilters({}, {}, false);
     std::cout << "PASS Twitch moderation scope, identity, Unicode action emotes, badges, bits and mentions\n";
 }
 void OtherPlatforms() {
