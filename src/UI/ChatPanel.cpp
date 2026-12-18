@@ -20,6 +20,9 @@
 #include "bsml/shared/Helpers/utilities.hpp"
 
 #include "HMUI/CurvedCanvasSettings.hpp"
+#include "HMUI/CurvedTextMeshPro.hpp"
+#include "TMPro/TMP_SubMeshUI.hpp"
+#include "UnityEngine/Mesh.hpp"
 #include "UnityEngine/Sprite.hpp"
 #include "UnityEngine/UI/CanvasScaler.hpp"
 #include "UnityEngine/UI/Image.hpp"
@@ -245,6 +248,20 @@ namespace {
         if (radius <= 0.0f)
             return Fallback;
         return std::clamp(std::round(radius * 2.0f) / 2.0f, 0.5f, 10.0f);
+    }
+
+    // With the curve off the game stops writing a text's bend (uv3) but leaves
+    // the last one in its meshes, so icons, badges and emotes stayed bent.
+    void ClearBend(HMUI::CurvedTextMeshPro* text) {
+        auto clear = [](UnityW<UnityEngine::Mesh> mesh) {
+            if (int count = mesh ? mesh->get_vertexCount() : 0; count > 0)
+                mesh->set_uv3(ArrayW<UnityEngine::Vector2>(static_cast<size_t>(count)));
+        };
+        clear(text->get_mesh());
+        for (auto part : text->m_subTextObjects) {
+            if (part)
+                clear(part->get_mesh());
+        }
     }
 
     // While the Positions settings page is open, a drag only moves the panel.
@@ -684,6 +701,10 @@ namespace StandaloneStreamChat {
             if (auto canvas = panel->_screen->GetComponentInChildren<HMUI::CurvedCanvasSettings*>(true))
                 canvas->SetRadius(radius);
             panel->_curveRadius = radius;
+            if (radius == 0.0f) {
+                for (auto text : panel->_screen->GetComponentsInChildren<HMUI::CurvedTextMeshPro*>(true))
+                    ClearBend(text);
+            }
         }
 
         // Check every row next frame: font, curve, highlight and icon settings
