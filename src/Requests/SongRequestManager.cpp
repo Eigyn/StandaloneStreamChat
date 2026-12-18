@@ -49,6 +49,8 @@ namespace StandaloneStreamChat::Requests {
 
         std::filesystem::path StoredQueuePath() { return ConfigDirectory() / (MOD_ID ".Requests.json"); }
 
+        std::string Mention(std::string const& name) { return name.starts_with('@') ? name : "@" + name; }
+
         std::string_view PlatformName(ChatPlatform platform) {
             switch (platform) {
                 case ChatPlatform::Twitch:
@@ -291,7 +293,7 @@ namespace StandaloneStreamChat::Requests {
             return;
 
         auto user = UserKey(message);
-        auto mention = "@" + message.author;
+        auto mention = Mention(message.author);
         std::lock_guard lock(_lock);
         if (wrongSong) {
             // Their newest request that isn't being installed. They can ask again right away.
@@ -553,7 +555,7 @@ namespace StandaloneStreamChat::Requests {
                     auto reason = MapFilterReason(lookup.info, config.minRatingPercent, config.maxLengthMinutes, config.maxNps);
                     if (!reason.empty()) {
                         INFO("Song request {} from {} filtered: {}", request.key, request.requester, reason);
-                        NoticeLocked("@" + request.requester + " map " + request.key + " was removed: " + reason + ".");
+                        NoticeLocked(Mention(request.requester) + " map " + request.key + " was removed: " + reason + ".");
                         std::erase_if(_queue, [id](Entry const& e) { return e.request.id == id; });
                         ChangedLocked(true);
                         break;
@@ -575,7 +577,7 @@ namespace StandaloneStreamChat::Requests {
                 request.detail = "not found";
                 entry->dropAt = Clock::now() + NotFoundLinger;
                 ChangedLocked(true);
-                NoticeLocked("@" + request.requester + " couldn't find map " + request.key + " on BeatSaver.",
+                NoticeLocked(Mention(request.requester) + " couldn't find map " + request.key + " on BeatSaver.",
                              "not-found:" + UserKey(request) + ":" + request.key);
                 break;
             case LookupOutcome::Error: {
