@@ -17,6 +17,10 @@
 namespace StandaloneStreamChat {
     namespace {
         Config config;
+        // Set during startup, before the queue saver runs. A failed copy must remain
+        // eligible for retry even if settings or requests change during this run.
+        bool canSaveConfig = true;
+        bool canSaveQueue = true;
 
         std::filesystem::path ConfigPath() { return ConfigDirectory() / (MOD_ID ".json"); }
 
@@ -107,10 +111,16 @@ namespace StandaloneStreamChat {
             exists = std::filesystem::exists(from, ec);
             if (ec || !exists)
                 return !ec;
-            std::filesystem::copy_file(from, to, ec);
-            if (ec)
+            auto temp = to;
+            temp += ".migrating";
+            std::filesystem::copy_file(from, temp, std::filesystem::copy_options::overwrite_existing, ec);
+            if (!ec)
+                std::filesystem::rename(temp, to, ec);
+            if (ec) {
                 WARNING("Could not copy {} to {}: {}", from.string(), to.string(), ec.message());
-            else
+                std::error_code ignored;
+                std::filesystem::remove(temp, ignored);
+            } else
                 INFO("Copied {} from {}", to.filename().string(), from.filename().string());
             return !ec;
         }
@@ -126,6 +136,8 @@ namespace StandaloneStreamChat {
 
     bool WriteFileReplacing(std::filesystem::path const& path, std::string_view contents) {
         std::error_code ec;
+        if (!canSaveQueue && path == ConfigDirectory() / (MOD_ID ".Requests.json"))
+            return false;
         std::filesystem::create_directories(path.parent_path(), ec);
         auto temp = path;
         temp += ".tmp";
@@ -150,16 +162,20 @@ namespace StandaloneStreamChat {
     void LoadConfig() {
         auto migration = ConfigDirectory() / (MOD_ID ".LegacyMigrated");
         std::error_code migrationError;
-        if (!std::filesystem::exists(migration, migrationError) && !migrationError) {
-            bool settings = CopyLegacyFile(".json");
-            bool queue = CopyLegacyFile(".Requests.json");  // read later by SongRequestManager::Start
-            if (settings && queue && !WriteFileReplacing(migration, "1\n"))
+        bool migrated = std::filesystem::exists(migration, migrationError);
+        canSaveConfig = canSaveQueue = !migrationError;
+        if (!migrated && !migrationError) {
+            canSaveConfig = CopyLegacyFile(".json");
+            canSaveQueue = CopyLegacyFile(".Requests.json");
+            if (canSaveConfig && canSaveQueue && !WriteFileReplacing(migration, "1\n"))
                 WARNING("Could not record completed config migration");
         }
 
         auto path = ConfigPath();
         std::ifstream file(path, std::ios::binary);
         if (!file) {
+            if (!canSaveConfig)
+                return;
             INFO("No config at {}, writing defaults", path.string());
             SaveConfig();
             return;
@@ -260,6 +276,8 @@ namespace StandaloneStreamChat {
     }
 
     void SaveConfig() {
+        if (!canSaveConfig)
+            return;
         rapidjson::StringBuffer buffer;
         rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
         writer.StartObject();
