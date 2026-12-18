@@ -99,6 +99,11 @@ HttpClient::HttpClient(std::atomic<bool> const&) {}
 HttpClient::~HttpClient() = default;
 HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::string> const&, StopWhen) {
     ++Fixture::httpCalls;
+    if (url.find("/live_chat?") != std::string::npos) {
+        if (url.ends_with("gamerdude99")) return {404, ""};
+        return {200, R"("INNERTUBE_API_KEY":"k","INNERTUBE_CONTEXT_CLIENT_VERSION":"2.0")"
+                     R"(<script>var ytInitialData = {"contents":{"liveChatRenderer":{"continuations":[{"invalidationContinuationData":{"continuation":"c0"}}]}}};</script>)"};
+    }
     if (url.ends_with("/live")) {
         Fixture::liveUrl = url;
         return {200, R"(<link rel="canonical" href="https://www.youtube.com/watch?v=AAAAAAAAAAA">)"};
@@ -211,6 +216,19 @@ void OtherPlatforms() {
     Check(Fixture::liveUrl == "https://youtube.com/@Name/live", "YouTube profile without scheme");
     KickChatClient slug("www.kick.com/Name?x", [](ChatMessage) {}, [](std::string, bool) {});
     Check(slug._channel == "name", "Kick profile without scheme");
+    for (std::string input : {"gamerdude99", "AAAAAAAAAAA", "https://youtu.be/gamerdude99"}) {
+        Fixture::liveUrl.clear();
+        std::string video;
+        YouTubeChatClient trial(input, std::make_shared<RecentIds>(20), [&](ChatMessage m) {
+            video = m.channelId;
+            trial.RequestStop();
+        }, [&](std::string status, bool) {
+            if (!status.starts_with("YouTube: connected")) trial.RequestStop();
+        });
+        trial.Run();
+        Check((input == "gamerdude99" ? Fixture::liveUrl.ends_with("/@gamerdude99/live") : Fixture::liveUrl.empty()) &&
+                  (input.starts_with("https:") ? video.empty() : video == "AAAAAAAAAAA"), "only ambiguous bare IDs fall back to handles");
+    }
     YouTubeChatClient youtube("@fixture", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
     auto result = youtube.Poll(http);
     Check(result.valid && result.messages.size() == 3, "YouTube ordered message/delete/user-purge actions");

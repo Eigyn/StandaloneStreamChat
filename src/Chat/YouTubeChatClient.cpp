@@ -303,7 +303,18 @@ namespace StandaloneStreamChat::Chat {
                 reportedOffline = false;
                 offlineChecks = 0;
 
-                if (!Bootstrap(http, videoId)) {
+                bool ready = Bootstrap(http, videoId);
+                // A bare handle can look exactly like a video ID. Keep explicit links pinned.
+                if (!ready && !fixedVideo.empty() && LooksLikeVideoId(_channel) && !_stopping) {
+                    auto live = ResolveLiveVideoId(http);
+                    if (!live.empty() && live != videoId && Bootstrap(http, live)) {
+                        fixedVideo.clear();
+                        _mentionName = _channel;
+                        videoId = std::move(live);
+                        ready = true;
+                    }
+                }
+                if (!ready) {
                     int delay = BootstrapDelays[std::min(bootstrapFailures++, 3)];
                     Report(StatusKind::Problem, fmt::format("YouTube: live chat unavailable - retrying in {}s", delay));
                     SleepFor(seconds(delay));
@@ -414,6 +425,8 @@ namespace StandaloneStreamChat::Chat {
         // recent messages, and the shared ids are what filter them out.
 
         auto response = http.Get("https://www.youtube.com/live_chat?is_popout=1&v=" + videoId, PageHeaders());
+        if ((response.status == 404 || response.status == 410) && videoId == _channel)
+            return false;
         if (!response.Ok())
             throw std::runtime_error(fmt::format("chat page HTTP {}", response.status));
         auto const& html = response.body;
