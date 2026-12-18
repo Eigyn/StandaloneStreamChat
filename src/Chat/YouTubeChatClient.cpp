@@ -322,14 +322,25 @@ namespace StandaloneStreamChat::Chat {
                     continue;
                 }
                 bootstrapFailures = 0;
-                Report(StatusKind::Connected, fmt::format("YouTube: connected to live chat ({})", videoId));
-                SetViewerSession({videoId, _apiKey, _clientVersion});
+                bool connected = false;
+                int retries = 0;
                 ++session;
 
                 auto lastMessage = steady_clock::now();
                 auto nextCheck = lastMessage + SilentSessionCheck;
                 while (!_stopping) {
                     auto result = Poll(http);
+                    if (result.retryable && retries < 2) {
+                        // No actions or new continuation were received. Keep this session.
+                        SleepFor(seconds(1 << retries++));
+                        continue;
+                    }
+                    retries = 0;
+                    if (result.valid && !connected) {
+                        connected = true;
+                        SetViewerSession({videoId, _apiKey, _clientVersion});
+                        Report(StatusKind::Connected, fmt::format("YouTube: connected to live chat ({})", videoId));
+                    }
                     for (auto& message : result.messages) {
                         if (message.event == ChatEvent::Message)
                             lastMessage = steady_clock::now();
@@ -510,12 +521,17 @@ namespace StandaloneStreamChat::Chat {
         auto response = http.PostJson(url, body, PageHeaders());
         if (!response.Ok()) {
             DEBUG("YouTube: poll HTTP {}", response.status);
+            result.retryable = response.status == 429 || (response.status >= 500 && response.status < 600);
             return result;
         }
 
         rapidjson::Document doc;
         doc.Parse(response.body.c_str(), response.body.size());
-        auto liveChat = doc.HasParseError() ? nullptr : Json::Path(&doc, {"continuationContents", "liveChatContinuation"});
+        if (doc.HasParseError()) {
+            result.retryable = true;
+            return result;
+        }
+        auto liveChat = Json::Path(&doc, {"continuationContents", "liveChatContinuation"});
         if (!liveChat || !liveChat->IsObject())
             return result;
 

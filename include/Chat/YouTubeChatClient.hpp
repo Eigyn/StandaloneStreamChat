@@ -24,7 +24,8 @@ namespace StandaloneStreamChat::Chat {
 
        private:
         struct PollResult {
-            bool valid = false;  // false: chat ended or the format changed, so re-bootstrap
+            bool valid = false;  // received a new continuation
+            bool retryable = false;  // transient failure, same continuation still usable
             int timeoutMs = 2000;
             std::vector<ChatMessage> messages;
         };

@@ -54,6 +54,8 @@ std::atomic<int> tokenCalls{0}, pongsDuringRefresh{0};
 std::atomic<bool> refreshing{false};
 std::string imageBytes = "image bytes";
 std::string liveUrl;
+std::deque<int> pollStatuses;
+int chatPages = 0;
 std::string youTubeBody;  // replaces the default YouTube poll reply when set
 std::atomic<int> ffzStatus{200}, httpCalls{0}, channelCalls{0};
 void Check(bool condition, char const* reason) {
@@ -102,6 +104,7 @@ HttpClient::~HttpClient() = default;
 HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::string> const&, StopWhen) {
     ++Fixture::httpCalls;
     if (url.find("/live_chat?") != std::string::npos) {
+        ++Fixture::chatPages;
         if (url.ends_with("gamerdude99")) return {404, ""};
         return {200, R"("INNERTUBE_API_KEY":"k","INNERTUBE_CONTEXT_CLIENT_VERSION":"2.0")"
                      R"(<script>var ytInitialData = {"contents":{"liveChatRenderer":{"continuations":[{"invalidationContinuationData":{"continuation":"c0"}}]}}};</script>)"};
@@ -131,7 +134,7 @@ HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::st
     if (url.find("frankerfacez") != std::string::npos) return {200, R"({"sets":{}})"};
     return {200, R"({"emotes":[]})"};
 }
-HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_view, std::vector<std::string> const&) {
+HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_view body, std::vector<std::string> const&) {
     ++Fixture::httpCalls;
     if (url.ends_with("/auth/connection")) {
         if (Fixture::earlyClose) return {200, R"({"data":{"token":"fixture"}})"};
@@ -141,6 +144,12 @@ HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_vi
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         Fixture::refreshing = false;
         return {503, ""};
+    }
+    if (url.find("youtube") != std::string::npos && !Fixture::pollStatuses.empty()) {
+        Fixture::Check(body.find(R"("continuation":"c0")") != body.npos, "retry original continuation");
+        auto status = Fixture::pollStatuses.front();
+        Fixture::pollStatuses.pop_front();
+        if (status) return {status, ""};
     }
     if (url.find("youtube") != std::string::npos && !Fixture::youTubeBody.empty())
         return {200, Fixture::youTubeBody};
@@ -241,6 +250,25 @@ void OtherPlatforms() {
     early.Run();
     Fixture::earlyClose = false;
     Check(closes.size() == 2 && closes.back().ends_with("in 4s"), "Kick backs off on clean closes before subscribing");
+    for (bool recover : {true, false}) {
+        Fixture::chatPages = 0;
+        Fixture::pollStatuses = {503, 429, recover ? 0 : 200};
+        int connected = 0, problems = 0;
+        YouTubeChatClient retry("AAAAAAAAAAA", std::make_shared<RecentIds>(20), [&](ChatMessage) { retry.RequestStop(); },
+            [&](std::string status, bool) {
+                if (status.starts_with("YouTube: connected")) {
+                    ++connected;
+                    Check(Fixture::pollStatuses.empty(), "no premature connected notice");
+                } else {
+                    ++problems;
+                    retry.RequestStop();
+                }
+            });
+        retry.Run();
+        Check(Fixture::chatPages == 1 && Fixture::pollStatuses.empty() && connected == recover && problems == !recover,
+              "transient polls retry in place with a bounded budget");
+        Fixture::pollStatuses.clear();
+    }
     YouTubeChatClient youtube("@fixture", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
     auto result = youtube.Poll(http);
     Check(result.valid && result.messages.size() == 3, "YouTube ordered message/delete/user-purge actions");
