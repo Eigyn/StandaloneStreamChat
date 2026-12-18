@@ -25,10 +25,15 @@
 static modloader::ModInfo modInfo{MOD_ID, VERSION, 0};
 
 namespace {
+    void OnGameRestart() { StandaloneStreamChat::Requests::SongRequestManager::Instance().MenuRestarting(); }
+
+    // Runs when the game unloads the mod on quit.
     struct StopWorkers {
         StandaloneStreamChat::Chat::ChatManager& chat;
         StandaloneStreamChat::Requests::SongRequestManager& requests;
         ~StopWorkers() {
+            // BSML is unloaded after us and would crash freeing a callback that is gone.
+            BSML::Events::onGameDidRestart -= &OnGameRestart;
             chat.Stop();
             requests.Stop();
         }
@@ -87,7 +92,7 @@ MOD_EXPORT_FUNC void late_load() noexcept {
     auto& requests = StandaloneStreamChat::Requests::SongRequestManager::Instance();
     auto& chat = StandaloneStreamChat::Chat::ChatManager::Instance();
     static StopWorkers stopWorkers{chat, requests};
-    BSML::Events::onGameDidRestart += [] { StandaloneStreamChat::Requests::SongRequestManager::Instance().MenuRestarting(); };
+    BSML::Events::onGameDidRestart += &OnGameRestart;
     requests.Start();
     chat.Start();
     INFO("Late load complete");

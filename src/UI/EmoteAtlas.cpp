@@ -234,7 +234,13 @@ namespace StandaloneStreamChat::UI {
     };
 
     EmoteAtlas& EmoteAtlas::Instance() {
-        static EmoteAtlas instance;
+        // Never destroyed: when the game unloads the mod on quit, il2cpp is already
+        // gone and freeing a handle crashes. Only the download thread has to end.
+        static auto& instance = *new EmoteAtlas;
+        struct StopDownloads {
+            ~StopDownloads() { instance._downloader.reset(); }
+        };
+        static StopDownloads stopDownloads;
         return instance;
     }
 

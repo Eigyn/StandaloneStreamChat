@@ -23,7 +23,8 @@ namespace StandaloneStreamChat::Chat {
 
         std::vector<std::string> const& PageHeaders() {
             // Pre-accepted consent cookies so EU viewers don't get the consent interstitial.
-            static std::vector<std::string> const headers{"Accept-Language: en-US,en;q=0.9", "Cookie: CONSENT=YES+cb; SOCS=CAI"};
+            // Never destroyed: the chat threads may still use it while the mod unloads.
+            static auto const& headers = *new std::vector<std::string>{"Accept-Language: en-US,en;q=0.9", "Cookie: CONSENT=YES+cb; SOCS=CAI"};
             return headers;
         }
 
