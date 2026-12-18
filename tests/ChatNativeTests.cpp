@@ -598,6 +598,9 @@ void RequestLimits() {
 void ChatFilters() {
     using namespace Chat;
     Check(NormalizeFilterEntry("  @Spam Bot ") == "spam bot" && NormalizeFilterEntry(" @ ").empty(), "entries trim, lowercase and drop @");
+    Check(ContainsPhrase("s\u00adp\u200bam", "spam") && ContainsPhrase("sp\u2060a\u200dm", "spam") &&
+              ContainsPhrase("spam", "s\ufe0fp\U000e0100am") && !ContainsPhrase("x\u200bspam", "spam"),
+          "ignore invisible formatting on both sides without inventing word boundaries");
     Check(ContainsPhrase("You ARE a Spammer!", "spammer") && ContainsPhrase("buy  followers", "buy  followers") && !ContainsPhrase("classic", "ass") &&
               !ContainsPhrase("caf\xc3\xa9", "caf") && ContainsPhrase("so :badEmote: wow", ":bademote:"),
           "words match whole words in any case");

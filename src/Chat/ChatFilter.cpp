@@ -36,6 +36,15 @@ namespace StandaloneStreamChat::Chat {
             return locale ? iswalnum_l(c, locale) : iswalnum(c);
         }
 
+        // Unicode Default_Ignorable_Code_Point, applied only to the comparison text.
+        bool IsIgnorable(char32_t c) {
+            return c == 0xad || c == 0x34f || c == 0x61c || (c >= 0x115f && c <= 0x1160) || (c >= 0x17b4 && c <= 0x17b5) ||
+                   (c >= 0x180b && c <= 0x180f) || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) ||
+                   (c >= 0x2060 && c <= 0x206f) || c == 0x3164 || (c >= 0xfe00 && c <= 0xfe0f) || c == 0xfeff || c == 0xffa0 ||
+                   (c >= 0xfff0 && c <= 0xfff8) || (c >= 0x1bca0 && c <= 0x1bca3) || (c >= 0x1d173 && c <= 0x1d17a) ||
+                   (c >= 0xe0000 && c <= 0xe0fff);
+        }
+
         std::u32string LowerText(std::string_view text, bool phrase) {
             std::u32string result;
             auto locale = TextLocale();
@@ -47,6 +56,8 @@ namespace StandaloneStreamChat::Chat {
                     ++it;
                     c = U'\ufffd';
                 }
+                if (IsIgnorable(c))
+                    continue;
                 // Non-breaking spaces aren't classified as whitespace by every libc.
                 if (phrase && (c == 0xa0 || c == 0x2007 || c == 0x202f || (locale ? iswspace_l(c, locale) : iswspace(c)))) {
                     if (!result.empty() && result.back() != U' ')
