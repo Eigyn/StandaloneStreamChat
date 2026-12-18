@@ -8,7 +8,9 @@
 #include "scotland2/shared/modloader.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <limits>
 #include <fstream>
 #include <iterator>
 
@@ -32,8 +34,11 @@ namespace StandaloneStreamChat {
 
         void Read(rapidjson::Value const& obj, char const* key, float& out) {
             auto it = obj.FindMember(key);
-            if (it != obj.MemberEnd() && it->value.IsNumber())
-                out = it->value.GetFloat();
+            if (it != obj.MemberEnd() && it->value.IsNumber()) {
+                double value = it->value.GetDouble();
+                if (std::isfinite(value) && std::abs(value) <= std::numeric_limits<float>::max())
+                    out = static_cast<float>(value);
+            }
         }
 
         void Read(rapidjson::Value const& obj, char const* key, int& out) {
@@ -200,6 +205,15 @@ namespace StandaloneStreamChat {
         Read(doc, "CornerRadius", config.cornerRadius);
         Read(doc, "BackgroundColor", config.backgroundColor);
         Read(doc, "BackgroundOpacity", config.backgroundOpacity);
+        // Keep file overrides within the appearance sliders' ranges before allocating UI.
+        config.fontSize = std::clamp(config.fontSize, 2.0f, 6.0f);
+        config.viewerCountSize = std::clamp(config.viewerCountSize, 1.5f, 6.0f);
+        config.panelWidth = std::clamp(config.panelWidth, 70.0f, 300.0f);
+        config.panelHeight = std::clamp(config.panelHeight, 30.0f, 200.0f);
+        config.curveAmount = std::clamp(config.curveAmount, 0.0f, 10.0f);
+        config.cornerRadius = std::min(config.cornerRadius, 10.0f);  // negative selects the default
+        config.highlightOpacity = std::clamp(config.highlightOpacity, 0.1f, 1.0f);
+        config.backgroundOpacity = std::clamp(config.backgroundOpacity, 0.0f, 1.0f);
         Read(doc, "PanelUnlocked", config.panelUnlocked);
         Read(doc, "PanelMoveMode", config.panelMoveMode);
         if (config.panelMoveMode < 0 || config.panelMoveMode > 3)
