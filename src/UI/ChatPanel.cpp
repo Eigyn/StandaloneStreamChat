@@ -782,7 +782,7 @@ namespace StandaloneStreamChat {
         UI::EmoteAtlas::Instance().RetainRows(rowIds);
     }
 
-    void ChatPanel::RenderRow(ChatRow* row, ChatMessage const& message) {
+    void ChatPanel::RenderRow(ChatRow* row, ChatMessage const& message, bool spritesOnly) {
         auto const& config = GetConfig();
         bool waiting = false;
         auto& atlas = UI::EmoteAtlas::Instance();
@@ -790,7 +790,11 @@ namespace StandaloneStreamChat {
         auto text = RowText(message, waiting);
         atlas.EndRow();
 
+        row->_waitingForEmotes = waiting;
         auto label = row->_text;
+        // Recheck atlas references and pending downloads even when the visible runs didn't change.
+        if (spritesOnly && static_cast<std::string>(label->get_text()) == text)
+            return;
         label->set_spriteAsset(UI::EmoteAtlas::Instance().SpriteAsset());
         UnityEngine::Material* current = label->get_fontSharedMaterial();
         if (auto material = TextMaterial(); material && current != material)
@@ -810,7 +814,6 @@ namespace StandaloneStreamChat {
         row->_background->set_color(tint);
         row->_sequence = static_cast<int64_t>(message.sequence);
         row->_revision = static_cast<int64_t>(message.revision);
-        row->_waitingForEmotes = waiting;
     }
 
     void ChatPanel::FitRowHeights() {
@@ -948,7 +951,7 @@ namespace StandaloneStreamChat {
                 auto it = std::find_if(messages.begin(), messages.end(),
                                        [row](ChatMessage const& m) { return static_cast<int64_t>(m.sequence) == row->_sequence; });
                 if (it != messages.end())
-                    RenderRow(row, *it);
+                    RenderRow(row, *it, true);
             }
         }
     }

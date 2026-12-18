@@ -108,7 +108,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(StandaloneStreamChat, ChatPanel, UnityEngine::M
     /// Brings the rows in line with the newest messages, reusing the oldest
     /// row for each new one so only new text gets laid out.
     void SyncRows(std::vector<Chat::ChatMessage> const& messages);
-    void RenderRow(ChatRow* row, Chat::ChatMessage const& message);
+    void RenderRow(ChatRow* row, Chat::ChatMessage const& message, bool spritesOnly = false);
     /// For a few frames after a row renders, grows it if its drawn text came
     /// out taller than the height TMP gave the layout, so it can't spill
     /// over the row below.
