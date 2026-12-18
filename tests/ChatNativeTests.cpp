@@ -48,6 +48,7 @@ namespace Fixture {
 using namespace StandaloneStreamChat;
 std::string wire;
 bool received = false;
+bool earlyClose = false;
 int kickFrame = 0, pongs = 0;
 std::atomic<int> tokenCalls{0}, pongsDuringRefresh{0};
 std::atomic<bool> refreshing{false};
@@ -83,6 +84,7 @@ void WebSocket::SendText(std::string_view text) {
     if (Fixture::refreshing) ++Fixture::pongsDuringRefresh;
 }
 bool WebSocket::Receive(std::string& frame, int) {
+    if (Fixture::earlyClose) return false;
     if (Fixture::kickFrame++ == 0)
         frame = R"({"connect":{"expires":true,"ttl":1}})";
     else if (Fixture::kickFrame == 2) {
@@ -132,6 +134,7 @@ HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::st
 HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_view, std::vector<std::string> const&) {
     ++Fixture::httpCalls;
     if (url.ends_with("/auth/connection")) {
+        if (Fixture::earlyClose) return {200, R"({"data":{"token":"fixture"}})"};
         if (++Fixture::tokenCalls == 1) return {200, R"({"data":{"token":"fixture"}})"};
         Fixture::refreshing = true;
         for (int i = 0; i < 100 && !Fixture::pongsDuringRefresh; ++i)
@@ -229,6 +232,15 @@ void OtherPlatforms() {
         Check((input == "gamerdude99" ? Fixture::liveUrl.ends_with("/@gamerdude99/live") : Fixture::liveUrl.empty()) &&
                   (input.starts_with("https:") ? video.empty() : video == "AAAAAAAAAAA"), "only ambiguous bare IDs fall back to handles");
     }
+    Fixture::earlyClose = true;
+    std::vector<std::string> closes;
+    KickChatClient early("123", [](ChatMessage) {}, [&](std::string status, bool) {
+        if (status.starts_with("Kick: disconnected")) closes.push_back(status);
+        if (closes.size() == 2 || status.starts_with("Kick: connection lost")) early.RequestStop();
+    });
+    early.Run();
+    Fixture::earlyClose = false;
+    Check(closes.size() == 2 && closes.back().ends_with("in 4s"), "Kick backs off on clean closes before subscribing");
     YouTubeChatClient youtube("@fixture", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
     auto result = youtube.Poll(http);
     Check(result.valid && result.messages.size() == 3, "YouTube ordered message/delete/user-purge actions");

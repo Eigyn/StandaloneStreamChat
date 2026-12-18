@@ -230,7 +230,8 @@ namespace StandaloneStreamChat::Chat {
                 ReadChat(http, *info);
                 if (_stopping)
                     break;
-                delaySeconds = 2;
+                if (_subscribed)
+                    delaySeconds = 2;
                 Report(StatusKind::Problem, fmt::format("Kick: disconnected - reconnecting in {}s", delaySeconds));
             } catch (std::exception const& ex) {
                 if (_stopping)
