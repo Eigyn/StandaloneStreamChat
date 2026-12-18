@@ -16,11 +16,8 @@
 #include "UnityEngine/Events/UnityAction.hpp"
 #include "UnityEngine/GameObject.hpp"
 #include "UnityEngine/Quaternion.hpp"
-#include "UnityEngine/RectOffset.hpp"
 #include "UnityEngine/RectTransform.hpp"
-#include "UnityEngine/TextAnchor.hpp"
 #include "UnityEngine/Time.hpp"
-#include "UnityEngine/UI/HorizontalLayoutGroup.hpp"
 #include "UnityEngine/UI/Image.hpp"
 
 #include <algorithm>
@@ -54,17 +51,22 @@ namespace {
         return image;
     }
 
-    UnityEngine::UI::LayoutElement* LayoutOf(UnityEngine::GameObject* go) {
-        auto layout = go->GetComponent<UnityEngine::UI::LayoutElement*>();
-        return layout ? layout : go->AddComponent<UnityEngine::UI::LayoutElement*>();
+    // Size the hit area and graphic together, including on the first frame of a reused row.
+    void PlaceSquare(HMUI::ImageView* image, bool onRight, float inset, float side) {
+        auto rect = image->get_rectTransform();
+        float anchor = onRight ? 1.0f : 0.0f;
+        rect->set_anchorMin({anchor, 0.5f});
+        rect->set_anchorMax({anchor, 0.5f});
+        rect->set_pivot({0.5f, 0.5f});
+        rect->set_sizeDelta({side, side});
+        float center = inset + side * 0.5f;
+        rect->set_anchoredPosition({onRight ? -center : center, 0.0f});
     }
 
     UnityEngine::UI::Button* MakeButton(UnityEngine::Transform* parent, StringW name, UnityEngine::Sprite* sprite, UnityEngine::Color tint,
-                                        HMUI::ImageView*& icon, UnityEngine::UI::LayoutElement*& layout, std::function<void()> onClick) {
+                                        HMUI::ImageView*& icon, std::function<void()> onClick) {
         auto go = NewChild(parent, name);
         icon = AddImage(go, sprite, tint, true);
-        layout = LayoutOf(go);
-        layout->set_flexibleWidth(0.0f);
         auto button = go->AddComponent<UnityEngine::UI::Button*>();
         button->set_targetGraphic(icon);
         button->get_onClick()->AddListener(BSML::MakeUnityAction(std::move(onClick)));
@@ -148,15 +150,6 @@ namespace StandaloneStreamChat {
         auto background = AddImage(go, BSML::Utilities::ImageResources::GetWhitePixel(), UnityEngine::Color(1.0f, 1.0f, 1.0f, 0.06f), false);
         background->set_preserveAspect(false);
 
-        auto layout = go->AddComponent<UnityEngine::UI::HorizontalLayoutGroup*>();
-        layout->set_padding(UnityEngine::RectOffset::New_ctor(2, 2, 1, 1));
-        layout->set_spacing(1.2f);
-        layout->set_childControlWidth(true);
-        layout->set_childControlHeight(true);
-        layout->set_childForceExpandWidth(false);
-        layout->set_childForceExpandHeight(true);
-        layout->set_childAlignment(UnityEngine::TextAnchor::MiddleLeft);
-
         auto row = go->AddComponent<RequestRow*>();
         row->_rect = rect;
         row->_background = background;
@@ -166,7 +159,6 @@ namespace StandaloneStreamChat {
 
         auto iconGo = NewChild(rect, "PlatformIcon");
         row->_platformIcon = AddImage(iconGo, nullptr, White, false);
-        row->_platformIconLayout = LayoutOf(iconGo);
 
         auto text = BSML::Lite::CreateText(rect, "", TMPro::FontStyles::Normal, 3.4f);
         text->set_alignment(TMPro::TextAlignmentOptions::MidlineLeft);
@@ -174,18 +166,18 @@ namespace StandaloneStreamChat {
         text->set_overflowMode(TMPro::TextOverflowModes::Ellipsis);
         text->set_richText(true);
         text->set_raycastTarget(false);
-        auto textLayout = LayoutOf(text->get_gameObject());
-        textLayout->set_flexibleWidth(1.0f);
-        textLayout->set_minWidth(0.0f);  // takes all the squeeze, ellipsizing
+        auto label = text->get_rectTransform();
+        label->set_anchorMin({0.0f, 0.0f});
+        label->set_anchorMax({1.0f, 1.0f});
         row->_text = text;
 
         // The buttons read the row's current request when pressed.
         UnityW<RequestRow> self(row);
-        row->_accept = MakeButton(rect, "Accept", UI::Icons::Accept(), AcceptTint, row->_acceptIcon, row->_acceptLayout, [self] {
+        row->_accept = MakeButton(rect, "Accept", UI::Icons::Accept(), AcceptTint, row->_acceptIcon, [self] {
             if (self)
                 Requests::SongRequestManager::Instance().Accept(self->_requestId);
         });
-        row->_deny = MakeButton(rect, "Deny", UI::Icons::Deny(), DenyTint, row->_denyIcon, row->_denyLayout, [self] {
+        row->_deny = MakeButton(rect, "Deny", UI::Icons::Deny(), DenyTint, row->_denyIcon, [self] {
             if (self)
                 Requests::SongRequestManager::Instance().Deny(self->_requestId);
         });
@@ -198,28 +190,30 @@ namespace StandaloneStreamChat {
         ring->set_fillClockwise(true);
         ring->set_fillAmount(0.0f);
         row->_progress = ring;
-        row->_progressLayout = LayoutOf(ringGo);
-        row->_progressLayout->set_flexibleWidth(0.0f);
         ringGo->SetActive(false);
         return row;
     }
 
     void RequestRow::Show(SongRequest const& request, int position, float height, bool canAccept, float fontSize, UnityEngine::Material* textMaterial) {
         _rect->set_sizeDelta({0.0f, height});
-        // Pin min to preferred on the fixed parts so a long name can't squeeze
-        // the icon or buttons; only the text shrinks (and ellipsizes), so every
-        // row's buttons line up at any panel width.
-        float control = height * 0.55f;
-        for (auto layout : {_platformIconLayout, _acceptLayout, _denyLayout}) {
-            layout->set_preferredWidth(control);
-            layout->set_minWidth(control);
-        }
-        _platformIconLayout->set_preferredHeight(control);
-        float ring = height * 1.22f;
-        _progressLayout->set_preferredWidth(ring);
-        _progressLayout->set_minWidth(ring);
-
+        bool busy = Busy(request.status);
+        bool showAccept = !busy && request.status != RequestStatus::Unplayable;
         auto platform = UI::Icons::Platform(request.platform);
+
+        // Keep each control inside its row even before the canvas has run a layout pass.
+        constexpr float margin = 2.0f, gap = 1.2f;
+        float control = std::min(height * 0.55f, 12.0f);
+        float ring = std::min(std::max(0.0f, height - 2.0f), 16.0f);
+        PlaceSquare(_platformIcon, false, margin, control);
+        PlaceSquare(_denyIcon, true, margin, control);
+        PlaceSquare(_acceptIcon, true, margin + control + gap, control);
+        PlaceSquare(_progress, true, margin, ring);
+        float left = margin + (platform ? control + gap : 0.0f);
+        float right = margin + (busy ? ring + gap : (showAccept ? 2 : 1) * (control + gap));
+        auto label = _text->get_rectTransform();
+        label->set_offsetMin({left, 1.0f});
+        label->set_offsetMax({-right, -1.0f});
+
         _platformIcon->set_sprite(platform);
         _platformIcon->get_gameObject()->SetActive(platform != nullptr);
 
@@ -232,8 +226,7 @@ namespace StandaloneStreamChat {
         _requestId = request.id;
         _status = static_cast<int>(request.status);
         _fill = request.progress;
-        bool busy = Busy(request.status);
-        _accept->get_gameObject()->SetActive(!busy && request.status != RequestStatus::Unplayable);
+        _accept->get_gameObject()->SetActive(showAccept);
         _deny->get_gameObject()->SetActive(!busy);
         _progress->get_gameObject()->SetActive(busy);
         SetCanAccept(canAccept);

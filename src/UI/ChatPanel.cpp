@@ -134,7 +134,7 @@ namespace {
     // A message's rich text for its row. Chat text is escaped; icons and
     // emotes are sprite tags from the emote atlas. `waiting` comes back true
     // when an emote image is still downloading (its name shows meanwhile).
-    std::string RowText(ChatMessage const& m, bool& waiting) {
+    std::string RowText(ChatMessage const& m, bool& waiting, int& prefixLength) {
         waiting = false;
         if (m.platform == ChatPlatform::System)
             return "<color=" + (m.color.empty() ? std::string("#AAAAAA") : m.color) + "><i>" + Escape(m.text) + "</i></color>";
@@ -182,6 +182,7 @@ namespace {
             }
         }
 
+        prefixLength = static_cast<int>(line.size());
         auto color = SafeColor(m);
         line += "<color=" + color + "><b>" + Escape(m.author) + "</b></color>";
         line += m.isAction ? " <color=" + color + "><i>" : ": ";
@@ -787,9 +788,11 @@ namespace StandaloneStreamChat {
         bool waiting = false;
         auto& atlas = UI::EmoteAtlas::Instance();
         atlas.BeginRow(message.sequence);
-        auto text = RowText(message, waiting);
+        int prefixLength = 0;
+        auto text = RowText(message, waiting, prefixLength);
         atlas.EndRow();
 
+        row->_prefixLength = prefixLength;
         row->_waitingForEmotes = waiting;
         auto label = row->_text;
         // Recheck atlas references and pending downloads even when the visible runs didn't change.

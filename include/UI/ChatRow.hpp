@@ -18,6 +18,8 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, ChatRow, UnityEngine::MonoBehaviour)
     DECLARE_INSTANCE_FIELD(int64_t, _revision);
     // An emote in it is still downloading, so it shows the emote's name for now.
     DECLARE_INSTANCE_FIELD(bool, _waitingForEmotes);
+    // Length of the ASCII platform and badge markup preceding the author.
+    DECLARE_INSTANCE_FIELD(int, _prefixLength);
     // Holds the row open to its drawn text when that comes out taller than
     // the height TMP reported to the layout (see ChatPanel::FitRowHeights).
     DECLARE_INSTANCE_FIELD(UnityEngine::UI::LayoutElement*, _fit);

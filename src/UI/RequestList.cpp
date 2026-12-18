@@ -280,6 +280,8 @@ namespace StandaloneStreamChat {
             if (face.get_pointSize() > 0.0f)
                 lineRatio = face.get_lineHeight() / face.get_pointSize();
         }
+        if (!std::isfinite(lineRatio) || lineRatio <= 0.0f)
+            lineRatio = 1.2f;
         float fontSize = GetConfig().fontSize;
         _rowHeight = std::max(1.0f, fontSize * lineRatio * 2.0f + 3.0f);
         // The results note takes a line at the bottom, so rows never sit under it.
@@ -304,7 +306,7 @@ namespace StandaloneStreamChat {
         _first = std::clamp(_first, 0, std::max(0, count - _visibleRows));
         _topId = _first < count ? requests[_first].id : -1;
 
-        while (_rows->get_childCount() < _visibleRows)
+        while (_rows->get_childCount() < std::min(count, _visibleRows))
             RequestRow::Create(_rows);
         auto const& config = GetConfig();
         float stride = _rowHeight + RowSpacing;
