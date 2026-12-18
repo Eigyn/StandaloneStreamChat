@@ -270,6 +270,19 @@ void OtherPlatforms() {
         Fixture::pollStatuses.clear();
     }
     YouTubeChatClient youtube("@fixture", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
+    youtube.RecordViewers(0, 12);
+    youtube.RecordViewers(0, std::nullopt);
+    youtube.RecordViewers(0, std::nullopt);
+    Check(youtube.Viewers() == 12, "short viewer outages keep the count");
+    youtube.RecordViewers(0, 15);
+    youtube.RecordViewers(1, std::nullopt);
+    youtube.RecordViewers(0, std::nullopt);
+    youtube.RecordViewers(0, std::nullopt);
+    Check(youtube.Viewers() == 15, "success resets failures and other sessions cannot count");
+    youtube.RecordViewers(0, std::nullopt);
+    Check(youtube.Viewers() == -1, "stale viewer count expires");
+    youtube.RecordViewers(0, 0);
+    Check(youtube.Viewers() == 0, "viewer counts recover including zero");
     auto result = youtube.Poll(http);
     Check(result.valid && result.messages.size() == 3, "YouTube ordered message/delete/user-purge actions");
     Check(result.messages[0].messageId == "yt1" && result.messages[0].userId == "u1" && result.messages[0].badges[0].imageUrl == "https://fixture/member.png", "YouTube identity and member badge");

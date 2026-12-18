@@ -45,7 +45,20 @@ namespace StandaloneStreamChat::Chat {
     void ChatService::InvalidateViewers() {
         std::lock_guard lock(_viewerLock);
         ++_viewerGeneration;
+        _viewerFailures = 0;
         _viewers = -1;
+    }
+
+    void ChatService::RecordViewers(uint64_t generation, std::optional<int> count) {
+        std::lock_guard lock(_viewerLock);
+        if (generation != _viewerGeneration)
+            return;
+        if (count) {
+            _viewerFailures = 0;
+            _viewers = *count;
+        } else if (_viewerFailures < 3 && ++_viewerFailures == 3) {
+            _viewers = -1;
+        }
     }
 
     void ChatService::RunViewers() {
@@ -55,28 +68,27 @@ namespace StandaloneStreamChat::Chat {
         std::unique_ptr<Net::HttpClient> http;
         while (!_stopping) {
             if (!GetConfig().showViewerCounts) {
-                _viewers = -1;
+                InvalidateViewers();
                 SleepFor(1s);
                 continue;
             }
+            uint64_t generation;
+            {
+                std::lock_guard lock(_viewerLock);
+                generation = _viewerGeneration;
+            }
+            std::optional<int> count;
             try {
-                uint64_t generation;
-                {
-                    std::lock_guard lock(_viewerLock);
-                    generation = _viewerGeneration;
-                }
                 if (!http)
                     http = std::make_unique<Net::HttpClient>(_stopping);
-                if (auto count = FetchViewers(*http)) {
-                    std::lock_guard lock(_viewerLock);
-                    if (generation == _viewerGeneration && GetConfig().showViewerCounts)
-                        _viewers = *count;
-                }
+                count = FetchViewers(*http);
             } catch (std::exception const& ex) {
                 if (_stopping)
                     break;
                 DEBUG("Viewer count failed: {}", ex.what());
             }
+            if (GetConfig().showViewerCounts)
+                RecordViewers(generation, count);
             // Wait 30 s, but notice the toggle (or a stop) within a second.
             for (int i = 0; i < 30 && !_stopping && GetConfig().showViewerCounts; i++)
                 SleepFor(1s);

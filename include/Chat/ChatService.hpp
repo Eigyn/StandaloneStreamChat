@@ -48,8 +48,8 @@ namespace StandaloneStreamChat::Chat {
         virtual void Run() = 0;
         /// One viewer-count request, on the viewer thread: right away, then
         /// every 30 s while counts are shown. Returns the count, -1 when
-        /// offline or unknown, or nothing to keep the last count (a transient
-        /// error). May throw.
+        /// offline or unknown, or nothing for a transient error. Three failed
+        /// fetches in a row expire the last count. May throw.
         virtual std::optional<int> FetchViewers(Net::HttpClient& http) = 0;
         /// Discard the old count and any reply still in flight for that session.
         void InvalidateViewers();
@@ -75,10 +75,12 @@ namespace StandaloneStreamChat::Chat {
 
        private:
         void RunViewers();
+        void RecordViewers(uint64_t generation, std::optional<int> count);
 
         bool _outage = false;  // a Problem was reported since the last Connected
         std::mutex _viewerLock;
         uint64_t _viewerGeneration = 0;
+        int _viewerFailures = 0;
         std::thread _thread;
         std::thread _viewerThread;
     };
