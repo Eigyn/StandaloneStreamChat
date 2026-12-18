@@ -1,5 +1,6 @@
 #include "Requests/SongRequestManager.hpp"
 #include "Requests/BeatSaver.hpp"
+#include "StoredFile.hpp"
 #include "Requests/BsrCommand.hpp"
 #include "Requests/RequestPermission.hpp"
 #include "Chat/ChatManager.hpp"
@@ -210,6 +211,7 @@ namespace StandaloneStreamChat::Requests {
         if (_worker.joinable())
             return;
         _stopping = false;
+        _storageProtected = false;
         LoadStored();
         _installer = std::make_unique<Songs::MapInstaller>([this](int64_t id, float fraction) { SetProgress(id, fraction); });
         _worker = std::thread(&SongRequestManager::RunWorker, this);
@@ -223,14 +225,22 @@ namespace StandaloneStreamChat::Requests {
             return;
         }
         auto path = StoredQueuePath();
-        std::ifstream file(path, std::ios::binary);
-        if (!file)
+        std::string json;
+        auto result = Storage::Read(path, json);
+        if (result != Storage::ReadResult::Ok) {
+            _storageProtected = result == Storage::ReadResult::Error;
+            if (_storageProtected)
+                WARNING("Cannot read saved request queue {}, leaving it untouched", path.string());
             return;
-        std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        }
         rapidjson::Document doc;
         doc.Parse(json.c_str(), json.size());
         if (doc.HasParseError() || !doc.IsArray()) {
-            WARNING("Ignoring unreadable saved request queue {}", path.string());
+            _storageProtected = !Storage::MoveAside(path);
+            if (_storageProtected)
+                WARNING("Cannot move invalid queue {} aside, disabling queue saves", path.string());
+            else
+                WARNING("Moved invalid saved request queue {} aside", path.string());
             return;
         }
 
@@ -499,6 +509,8 @@ namespace StandaloneStreamChat::Requests {
             if (!_saveDue)
                 return;  // stopping, nothing left to write
             _saveDue = false;
+            if (_storageProtected)
+                continue;
             bool remove = !GetConfig().persistRequestQueue;
             std::vector<SongRequest> requests;
             if (!remove) {

@@ -156,6 +156,7 @@ namespace StandaloneStreamChat::Requests {
         // Write (or, with Persist Queue off, delete) the stored queue. The
         // saver reads the setting when it runs, so the latest value wins.
         bool _saveDue = false;
+        bool _storageProtected = false;  // could not read or preserve the previous file
         std::atomic<bool> _stopping{false};
         Clock::time_point _nextPrune;
         std::unordered_map<std::string, Clock::time_point> _lastRequest;  // per viewer
