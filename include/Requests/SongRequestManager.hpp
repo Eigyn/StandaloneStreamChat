@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -107,7 +108,7 @@ namespace StandaloneStreamChat::Requests {
             Songs::SelectionState selection;
         };
 
-        enum class Enqueue { Ok, NotAllowed, OnCooldown, QueueFull, TooManyPerUser, Duplicate };
+        enum class Enqueue { Ok, NotAllowed, OnCooldown, QueueFull, TooManyPerUser, Duplicate, NotFound };
 
         SongRequestManager();
         ~SongRequestManager();
@@ -116,7 +117,8 @@ namespace StandaloneStreamChat::Requests {
         Entry* FindLocked(int64_t id);
         /// Posts `text` to the chat feed, at most once per 5 s per `rateKey`.
         /// May be called with _lock held (ChatManager never calls in under its own).
-        void NoticeLocked(std::string text, std::string const& rateKey = {});
+        void RejectLocked(std::string text, std::string const& rateKey = {});
+        bool NoticeLocked(std::string text, std::string const& rateKey = {});
         void ChangedLocked(bool save);
 
         void LoadStored();
@@ -157,6 +159,7 @@ namespace StandaloneStreamChat::Requests {
         std::atomic<bool> _stopping{false};
         Clock::time_point _nextPrune;
         std::unordered_map<std::string, Clock::time_point> _lastRequest;  // per viewer
+        std::deque<Clock::time_point> _recentRejections;
         std::unordered_map<std::string, Clock::time_point> _lastNotice;   // per rate key
         std::atomic<bool> _added{false};
         std::atomic<bool> _opened{false};

@@ -300,7 +300,7 @@ namespace StandaloneStreamChat::Requests {
             auto mine = std::find_if(_queue.rbegin(), _queue.rend(),
                                      [&](Entry const& e) { return SameRequester(e.request, message) && !IsInProgress(e.request.status); });
             if (mine == _queue.rend()) {
-                NoticeLocked(mention + " you have no request to take back.", "wrongsong:" + user);
+                RejectLocked(mention + " you have no request to take back.", "wrongsong:" + user);
                 return;
             }
             auto const& request = mine->request;
@@ -312,7 +312,7 @@ namespace StandaloneStreamChat::Requests {
             return;
         }
         if (command.key.empty()) {
-            NoticeLocked(mention + " that isn't a valid map key.", "invalid:" + user);
+            RejectLocked(mention + " that isn't a valid map key.", "invalid:" + user);
             return;
         }
         auto result = TryEnqueueLocked(message, command.key);
@@ -322,19 +322,22 @@ namespace StandaloneStreamChat::Requests {
             case Enqueue::Ok:
                 break;  // announced with its position by TryEnqueueLocked
             case Enqueue::NotAllowed:
-                NoticeLocked(mention + " song requests aren't open to you right now.", "not-allowed:" + user);
+                RejectLocked(mention + " song requests aren't open to you right now.", "not-allowed:" + user);
                 break;
             case Enqueue::OnCooldown:
-                NoticeLocked(mention + " please wait before requesting again.", "cooldown:" + user);
+                RejectLocked(mention + " please wait before requesting again.", "cooldown:" + user);
                 break;
             case Enqueue::QueueFull:
-                NoticeLocked("The request queue is full.", "queue-full");
+                RejectLocked("The request queue is full.", "queue-full");
                 break;
             case Enqueue::TooManyPerUser:
-                NoticeLocked(mention + " you already have the max requests queued.", "too-many:" + user);
+                RejectLocked(mention + " you already have the max requests queued.", "too-many:" + user);
+                break;
+            case Enqueue::NotFound:
+                RejectLocked(mention + " couldn't find map " + command.key + " on BeatSaver.", "not-found:" + user + ":" + command.key);
                 break;
             case Enqueue::Duplicate:
-                NoticeLocked(mention + " that map is already in the queue.", "duplicate:" + user + ":" + command.key);
+                RejectLocked(mention + " that map is already in the queue.", "duplicate:" + user + ":" + command.key);
                 break;
         }
     }
@@ -374,6 +377,10 @@ namespace StandaloneStreamChat::Requests {
         // (which also keeps solo testing from tripping the limits).
         bool trusted = message.isBroadcaster || message.isModerator;
         auto now = Clock::now();
+        if (std::any_of(_queue.begin(), _queue.end(), [&](Entry const& e) {
+                return e.request.key == key && e.request.status == RequestStatus::NotFound && now < e.dropAt;
+            }))
+            return Enqueue::NotFound;
         auto cooldown = std::chrono::seconds(std::max(0, config.perUserCooldownSeconds.Get()));
         if (auto last = _lastRequest.find(user); !trusted && cooldown > 0s && last != _lastRequest.end() && now - last->second < cooldown)
             return Enqueue::OnCooldown;
@@ -427,17 +434,26 @@ namespace StandaloneStreamChat::Requests {
         return it == _queue.end() ? nullptr : &*it;
     }
 
-    void SongRequestManager::NoticeLocked(std::string text, std::string const& rateKey) {
+    void SongRequestManager::RejectLocked(std::string text, std::string const& rateKey) {
+        auto now = Clock::now();
+        while (!_recentRejections.empty() && now - _recentRejections.front() >= NoticeInterval)
+            _recentRejections.pop_front();
+        if (_recentRejections.size() < 5 && NoticeLocked(std::move(text), rateKey))
+            _recentRejections.push_back(now);
+    }
+
+    bool SongRequestManager::NoticeLocked(std::string text, std::string const& rateKey) {
         if (!rateKey.empty()) {
             auto now = Clock::now();
             auto [last, inserted] = _lastNotice.try_emplace(rateKey, now);
             if (!inserted) {
                 if (now - last->second < NoticeInterval)
-                    return;
+                    return false;
                 last->second = now;
             }
         }
         Chat::ChatManager::Instance().AddSystemMessage(std::move(text));
+        return true;
     }
 
     void SongRequestManager::ChangedLocked(bool save) {
@@ -555,7 +571,7 @@ namespace StandaloneStreamChat::Requests {
                     auto reason = MapFilterReason(lookup.info, config.minRatingPercent, config.maxLengthMinutes, config.maxNps);
                     if (!reason.empty()) {
                         INFO("Song request {} from {} filtered: {}", request.key, request.requester, reason);
-                        NoticeLocked(Mention(request.requester) + " map " + request.key + " was removed: " + reason + ".");
+                        RejectLocked(Mention(request.requester) + " map " + request.key + " was removed: " + reason + ".");
                         std::erase_if(_queue, [id](Entry const& e) { return e.request.id == id; });
                         ChangedLocked(true);
                         break;
@@ -577,7 +593,7 @@ namespace StandaloneStreamChat::Requests {
                 request.detail = "not found";
                 entry->dropAt = Clock::now() + NotFoundLinger;
                 ChangedLocked(true);
-                NoticeLocked(Mention(request.requester) + " couldn't find map " + request.key + " on BeatSaver.",
+                RejectLocked(Mention(request.requester) + " couldn't find map " + request.key + " on BeatSaver.",
                              "not-found:" + UserKey(request) + ":" + request.key);
                 break;
             case LookupOutcome::Error: {
