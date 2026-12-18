@@ -1,6 +1,7 @@
 #include "Compat.hpp"
 
 #include "Config.hpp"
+#include "StoredFile.hpp"
 #include "Chat/ChatFilter.hpp"
 #include "Requests/RequestPermission.hpp"
 #include "logging.hpp"
@@ -172,30 +173,30 @@ namespace StandaloneStreamChat {
         }
 
         auto path = ConfigPath();
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            if (!canSaveConfig)
-                return;
-            INFO("No config at {}, writing defaults", path.string());
-            SaveConfig();
+        std::string json;
+        auto result = Storage::Read(path, json);
+        if (result == Storage::ReadResult::Error) {
+            canSaveConfig = false;
+            ERROR("Cannot read config {}, leaving it untouched", path.string());
+            return;
+        }
+        if (result == Storage::ReadResult::Missing) {
+            if (canSaveConfig) {
+                INFO("No config at {}, writing defaults", path.string());
+                SaveConfig();
+            }
             return;
         }
 
-        std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        file.close();
         rapidjson::Document doc;
         doc.Parse(json.c_str(), json.size());
         if (doc.HasParseError() || !doc.IsObject()) {
-            // Move the broken file aside so the next save can't overwrite it;
-            // the user can still fix it and rename it back. Run on defaults.
-            auto aside = path;
-            aside += ".unreadable";
-            std::error_code ec;
-            std::filesystem::rename(path, aside, ec);
-            if (ec)
-                ERROR("Config {} is not valid JSON and could not be moved aside ({}), using defaults", path.string(), ec.message());
-            else
-                ERROR("Config {} is not valid JSON; moved it to {} and using defaults", path.string(), aside.string());
+            if (!Storage::MoveAside(path)) {
+                canSaveConfig = false;
+                ERROR("Could not move invalid config {} aside, disabling saves", path.string());
+            } else {
+                ERROR("Moved invalid config {} aside, using defaults", path.string());
+            }
             return;
         }
 
