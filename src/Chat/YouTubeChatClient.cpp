@@ -223,11 +223,12 @@ namespace StandaloneStreamChat::Chat {
             if (chat.author.empty())
                 chat.author = "unknown";
             chat.segments = RunsToSegments(Json::Path(renderer, {"message", "runs"}));
+            chat.text = Trim(TextOf(chat.segments));
+            // Keep the payment in the display runs and the original command in text.
             if (isPaid)
                 chat.segments.insert(chat.segments.begin(), ChatSegment{Trim("* " + paidAmount) + " "});
-            chat.text = Trim(TextOf(chat.segments));
             bool anyEmote = std::any_of(chat.segments.begin(), chat.segments.end(), [](ChatSegment const& s) { return s.IsEmote(); });
-            if (!anyEmote)
+            if (!anyEmote && !isPaid)
                 chat.segments.clear();  // plain text needs no segments
 
             auto timestamp = Json::Scalar(Json::Get(renderer, "timestampUsec"));

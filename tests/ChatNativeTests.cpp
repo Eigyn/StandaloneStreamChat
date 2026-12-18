@@ -234,6 +234,11 @@ void OtherPlatforms() {
     Check(result.valid && result.messages.size() == 3, "YouTube ordered message/delete/user-purge actions");
     Check(result.messages[0].messageId == "yt1" && result.messages[0].userId == "u1" && result.messages[0].badges[0].imageUrl == "https://fixture/member.png", "YouTube identity and member badge");
     Check(result.messages[1].event == ChatEvent::RemoveMessage && result.messages[1].messageId == "yt1" && result.messages[2].userId == "u2", "YouTube deletion targets");
+    Fixture::youTubeBody = R"({"continuationContents":{"liveChatContinuation":{"actions":[{"addChatItemAction":{"item":{"liveChatPaidMessageRenderer":)"
+                           R"({"id":"paid","purchaseAmountText":{"simpleText":"$5.00"},"message":{"runs":[{"text":"!bsr 1a2b"}]}}}}}]}}})";
+    auto paid = youtube.Poll(http);
+    Check(paid.messages.size() == 1 && Requests::ParseBsr(paid.messages[0].text).key == "1a2b" &&
+              paid.messages[0].segments.size() == 2 && paid.messages[0].segments.front().text == "* $5.00 ", "Super Chat command and displayed amount");
     // A new session's first poll replays chat sent before the client started; only newer lines show.
     Fixture::youTubeBody = R"({"continuationContents":{"liveChatContinuation":{"continuations":[{"invalidationContinuationData":{"continuation":"next","timeoutMs":1000}}],"actions":[)"
                            R"({"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"old","timestampUsec":"1000","authorName":{"simpleText":"Bob"},"message":{"runs":[{"text":"before"}]}}}}},)"
