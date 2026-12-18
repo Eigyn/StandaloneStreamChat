@@ -45,9 +45,11 @@ DECLARE_CLASS_CODEGEN_INTERFACES(StandaloneStreamChat, ChatPanel, UnityEngine::M
     // The panel's own rect, centred on the larger screen; everything is under it.
     DECLARE_INSTANCE_FIELD(UnityEngine::RectTransform*, _panelArea);
     DECLARE_INSTANCE_FIELD(HMUI::ImageView*, _background);
+    DECLARE_INSTANCE_FIELD(HMUI::ImageView*, _texture);
     DECLARE_INSTANCE_FIELD(UnityEngine::RectTransform*, _rows);  // ChatRows, oldest first
-    // Set when every row must be rebuilt (a setting changed), not just new ones added.
+    // Set when a setting changed: every row is checked again, not just new ones added.
     DECLARE_INSTANCE_FIELD(bool, _rerenderRows);
+    DECLARE_INSTANCE_FIELD(float, _curveRadius);  // as last applied, below 0 before that
     DECLARE_INSTANCE_FIELD(int, _emoteSetVersion);  // ThirdPartyEmotes::Version() the rows were built with
     // BSML's font material bends with the canvas; the flat copy has that
     // turned off, since curved text keeps stale bend data at radius 0.
@@ -91,6 +93,7 @@ DECLARE_CLASS_CODEGEN_INTERFACES(StandaloneStreamChat, ChatPanel, UnityEngine::M
     static void EnsureCreated();
     /// Re-applies visibility, size, backdrop, curve and text settings from the config.
     static void ApplyConfig();
+    static void ApplyTexture();
     /// Moves the panel back to its default menu position and saves that.
     static void Recenter();
     /// While on (the Positions page is open), drags aren't saved. Off puts

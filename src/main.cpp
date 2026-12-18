@@ -4,6 +4,7 @@
 #include "Requests/SongRequestManager.hpp"
 #include "UI/ChatPanel.hpp"
 #include "UI/SettingsFlowCoordinator.hpp"
+#include "UI/TextureLibrary.hpp"
 #include "Updates/UpdateCheck.hpp"
 
 #include "scotland2/shared/loader.hpp"
@@ -72,6 +73,7 @@ MOD_EXPORT_FUNC void setup(CModInfo* info) noexcept {
 // Called on the main thread once il2cpp and the libraries we depend on are loaded.
 MOD_EXPORT_FUNC void late_load() noexcept {
     StandaloneStreamChat::LoadConfig();
+    StandaloneStreamChat::UI::TextureLibrary::EnsureFolder();
 
     custom_types::Register::AutoRegister();
     BSML::Init();

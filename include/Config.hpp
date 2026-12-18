@@ -73,6 +73,11 @@ namespace StandaloneStreamChat {
         // Window backdrop tint as "#RRGGBB"; alpha comes from backgroundOpacity.
         std::string backgroundColor = "#000000";
         float backgroundOpacity = 0.7f;
+        // "" for none, "builtin:<stem>" or "custom:<filename.png>".
+        std::string panelTexture;
+        int panelTextureFit = 1;  // Stretch, Tile, Frame
+        float panelTextureSize = 60.0f;
+        float panelTextureOpacity = 1.0f;  // Strength, applied to the image alpha
         // Unlocked = the whole panel is a grab handle; locked = it can't be moved.
         bool panelUnlocked = true;
         // While dragging: 0 = free, 1 = X only, 2 = Y only, 3 = Z only.

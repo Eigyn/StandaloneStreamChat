@@ -11,6 +11,7 @@
 #include "UI/Icons.hpp"
 #include "UI/PlatformTag.hpp"
 #include "UI/RichText.hpp"
+#include "UI/TextureLibrary.hpp"
 #include "UI/ViewerCountView.hpp"
 
 #include "bsml/shared/BSML-Lite.hpp"
@@ -379,6 +380,18 @@ namespace StandaloneStreamChat {
             }
         }
 
+        // The panel texture (ApplyConfig), drawn right over the backdrop. It
+        // never takes the pointer, so grabbing still reaches the backdrop.
+        auto textureGo = UnityEngine::GameObject::New_ctor("PanelTexture");
+        textureGo->set_layer(screenGo->get_layer());
+        auto textureRect = textureGo->AddComponent<UnityEngine::RectTransform*>();
+        textureRect->SetParent(panelArea, false);
+        Stretch(textureRect);
+        auto texture = textureGo->AddComponent<HMUI::ImageView*>();
+        texture->set_material(BSML::Helpers::GetUINoGlowMat());
+        texture->set_raycastTarget(false);
+        textureGo->SetActive(false);
+
         // Clip region for the feed; its top edge moves down when the viewer
         // strip is shown (RefreshViewerStrip).
         auto maskGo = UnityEngine::GameObject::New_ctor("ChatContent");
@@ -430,8 +443,10 @@ namespace StandaloneStreamChat {
         panel->_screen = screen;
         panel->_panelArea = panelArea;
         panel->_background = background;
+        panel->_texture = texture;
         panel->_rows = rows;
         panel->_rerenderRows = true;
+        panel->_curveRadius = -1.0f;
         panel->_content = maskRect;
         panel->_viewerStrip = strip;
         panel->_twitchViewers = ViewerCountView::Create(strip, ChatPlatform::Twitch);
@@ -643,6 +658,11 @@ namespace StandaloneStreamChat {
         UI::EmoteAtlas::Instance().ConfigureAnimations(config.animatedEmotes && config.emojiImages);
         if (!config.showPanel) UI::EmoteAtlas::Instance().RetainRows({});
 
+        float radius = config.curveAmount > 0.0f ? 1200.0f / config.curveAmount : 0.0f;
+        bool curveChanged = panel->_curveRadius != radius;
+        // Both lay the text out again even where the text itself stays the same.
+        bool refit = curveChanged || panel->_panelArea->get_sizeDelta().x != config.panelWidth;
+
         panel->_screen->set_ScreenSize(ScreenSizeFor(config.panelWidth, config.panelHeight));
         panel->_panelArea->set_sizeDelta({config.panelWidth, config.panelHeight});
         if (panel->_background) {
@@ -658,12 +678,18 @@ namespace StandaloneStreamChat {
             panel->_background->set_preserveAspect(false);
         }
 
-        bool curved = config.curveAmount > 0.0f;
-        if (auto canvas = panel->_screen->GetComponentInChildren<HMUI::CurvedCanvasSettings*>(true))
-            canvas->SetRadius(curved ? 1200.0f / config.curveAmount : 0.0f);
+        ApplyTexture();
+        // SetRadius redraws everything on the panel, even for the same radius.
+        if (curveChanged) {
+            if (auto canvas = panel->_screen->GetComponentInChildren<HMUI::CurvedCanvasSettings*>(true))
+                canvas->SetRadius(radius);
+            panel->_curveRadius = radius;
+        }
 
-        // Rebuild every row next frame: font, curve, highlight and icon
-        // settings all change how a row is drawn.
+        // Check every row next frame: font, curve, highlight and icon settings
+        // all change how a row is drawn. RenderRow skips text that stays the same.
+        for (int i = 0, count = refit ? panel->_rows->get_childCount() : 0; i < count; i++)
+            panel->_rows->GetChild(i)->GetComponent<ChatRow*>()->_heightChecks = 3;
         panel->_rerenderRows = true;
         panel->_lastVersion = -1;
         auto textMaterial = panel->TextMaterial();
@@ -675,6 +701,26 @@ namespace StandaloneStreamChat {
         if (!config.showPanel)
             panel->EndGrab();  // a hidden panel never gets the release
         panel->get_gameObject()->SetActive(config.showPanel);
+    }
+
+    void ChatPanel::ApplyTexture() {
+        if (!instance)
+            return;
+        auto const& config = GetConfig();
+        auto texture = instance.ptr()->_texture;
+        // Strength up to 1 fades the texture; above 1 the alpha boost is
+        // baked in, so translucent art becomes more solid.
+        float strength = std::clamp(config.panelTextureOpacity, 0.0f, 3.0f);
+        auto fit = UI::PanelTexture::FitFrom(config.panelTextureFit);
+        float size = fit == UI::PanelTexture::Fit::Stretch ? 0.0f : config.panelTextureSize;
+        UI::PanelTexture::Layout layout{config.panelWidth, config.panelHeight, std::max(0.0f, config.cornerRadius),
+                                        fit, size, std::max(1.0f, strength)};
+        // Composed again only when the texture or the layout changed.
+        auto sprite = strength > 0.0f ? UI::TextureLibrary::PanelSprite(config.panelTexture, layout)
+                                      : UI::TextureLibrary::PanelSprite({}, layout);
+        texture->set_sprite(sprite);
+        texture->set_color(UnityEngine::Color(1.0f, 1.0f, 1.0f, std::min(1.0f, strength)));
+        texture->get_gameObject()->SetActive(sprite != nullptr);
     }
 
     void ChatPanel::RefreshViewerStrip() {
@@ -745,10 +791,9 @@ namespace StandaloneStreamChat {
 
         // Usually the rows already show a run of `target` and only messages
         // after it are new: keep those rows and recycle the ones scrolled away.
-        // Anything else (a setting changed, a channel's messages cleared)
-        // rebuilds every row.
+        // Anything else (a channel's messages cleared) rebuilds every row.
         size_t dropped = active.size();
-        if (!_rerenderRows && !active.empty() && !target.empty()) {
+        if (!active.empty() && !target.empty()) {
             auto firstKept = std::find_if(active.begin(), active.end(),
                                           [&](ChatRow* row) { return row->_sequence == static_cast<int64_t>(target.front().sequence); });
             size_t start = firstKept - active.begin();
@@ -760,6 +805,9 @@ namespace StandaloneStreamChat {
             if (matches)
                 dropped = start;
         }
+        // Where they are: moving a row makes Unity lay out the whole feed again.
+        for (size_t i = dropped; _rerenderRows && i < active.size(); i++)
+            RenderRow(active[i], target[i - dropped]);
         _rerenderRows = false;
 
         std::deque<ChatRow*> reusable(active.begin(), active.begin() + dropped);
@@ -795,19 +843,26 @@ namespace StandaloneStreamChat {
         row->_prefixLength = prefixLength;
         row->_waitingForEmotes = waiting;
         auto label = row->_text;
+        bool sameText = static_cast<std::string>(label->get_text()) == text;
         // Recheck atlas references and pending downloads even when the visible runs didn't change.
-        if (spritesOnly && static_cast<std::string>(label->get_text()) == text)
+        if (spritesOnly && sameText)
             return;
-        label->set_spriteAsset(UI::EmoteAtlas::Instance().SpriteAsset());
         UnityEngine::Material* current = label->get_fontSharedMaterial();
-        if (auto material = TextMaterial(); material && current != material)
-            label->set_fontSharedMaterial(material);
-        label->set_fontSize(config.fontSize);
-        label->set_text(text);
-        // New text: back to TMP's own height, checked once it has been drawn.
-        row->_fit->set_minHeight(-1.0f);
-        row->_heightChecks = 3;
-        _heightCheckFrames = 3;
+        auto material = TextMaterial();
+        bool newMaterial = material && current != material;
+        // Even setting the same sprite asset makes TMP lay the text out again,
+        // so leave a label alone unless it changed or still owes a height check.
+        if (!sameText || newMaterial || label->get_fontSize() != config.fontSize || row->_heightChecks > 0) {
+            label->set_spriteAsset(UI::EmoteAtlas::Instance().SpriteAsset());
+            if (newMaterial)
+                label->set_fontSharedMaterial(material);
+            label->set_fontSize(config.fontSize);
+            label->set_text(text);
+            // Back to TMP's own height, checked once it has been drawn.
+            row->_fit->set_minHeight(-1.0f);
+            row->_heightChecks = 3;
+            _heightCheckFrames = 3;
+        }
 
         // Highlight Messages: a dark band behind the whole message.
         row->_background->set_enabled(config.highlightMessages || message.isHighlighted || message.isMention);

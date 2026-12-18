@@ -19,6 +19,12 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, PanelViewController, HMUI::ViewContr
     DECLARE_OVERRIDE_METHOD_MATCH(void, DidActivate, &HMUI::ViewController::DidActivate, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
 };
 
+// The Panel Texture window (TextureBsml).
+DECLARE_CLASS_CODEGEN(StandaloneStreamChat, TextureViewController, HMUI::ViewController) {
+    DECLARE_OVERRIDE_METHOD_MATCH(void, DidActivate, &HMUI::ViewController::DidActivate, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
+    DECLARE_OVERRIDE_METHOD_MATCH(void, DidDeactivate, &HMUI::ViewController::DidDeactivate, bool removedFromHierarchy, bool screenSystemDisabling);
+};
+
 // Capturing the menu and song positions (PositionsBsml). While it's open, dragging the panel doesn't save.
 DECLARE_CLASS_CODEGEN(StandaloneStreamChat, PositionsViewController, HMUI::ViewController) {
     DECLARE_OVERRIDE_METHOD_MATCH(void, DidActivate, &HMUI::ViewController::DidActivate, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
@@ -28,8 +34,11 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, PositionsViewController, HMUI::ViewC
 DECLARE_CLASS_CODEGEN(StandaloneStreamChat, SettingsFlowCoordinator, HMUI::FlowCoordinator) {
     DECLARE_INSTANCE_FIELD(HMUI::ViewController*, _settingsView);
     DECLARE_INSTANCE_FIELD(HMUI::ViewController*, _panelView);
+    DECLARE_INSTANCE_FIELD(HMUI::ViewController*, _textureView);
     DECLARE_INSTANCE_FIELD(HMUI::ViewController*, _positionsView);
     DECLARE_OVERRIDE_METHOD_MATCH(void, DidActivate, &HMUI::FlowCoordinator::DidActivate, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling);
+    DECLARE_OVERRIDE_METHOD_MATCH(void, TopViewControllerWillChange, &HMUI::FlowCoordinator::TopViewControllerWillChange,
+                                  HMUI::ViewController* oldView, HMUI::ViewController* newView, HMUI::ViewController_AnimationType animation);
     DECLARE_OVERRIDE_METHOD_MATCH(void, BackButtonWasPressed, &HMUI::FlowCoordinator::BackButtonWasPressed, HMUI::ViewController* topViewController);
 
    public:

@@ -33,6 +33,7 @@
 #include "Chat/MessageMetadata.hpp"
 #include "UI/EmoteReferences.hpp"
 #include "UI/GifDecoder.hpp"
+#include "UI/PanelTexture.hpp"
 #include "UI/RichText.hpp"
 #include "Net/HttpClient.hpp"
 #include "Net/SilenceWatchdog.hpp"
@@ -233,22 +234,145 @@ void EarlyTwitchClose() {
     client.Run();
     Check(reports.back().ends_with("retrying in 2s") && visible == 2, "early Twitch closes back off within one outage");
 }
+void PanelTextures() {
+    using namespace UI::PanelTexture;
+    auto make = [](int w, int h, auto colour) {
+        Image image{w, h, std::vector<uint8_t>(static_cast<size_t>(w) * h * 4)};
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                std::array<uint8_t, 4> c = colour(x, y);
+                std::copy(c.begin(), c.end(), image.rgba.begin() + (static_cast<size_t>(y) * w + x) * 4);
+            }
+        return image;
+    };
+    auto at = [](Image const& image, int x, int y) {
+        auto p = image.rgba.begin() + (static_cast<size_t>(y) * image.width + x) * 4;
+        return std::array<int, 4>{p[0], p[1], p[2], p[3]};
+    };
+    auto red = [&](Image const& i, int x, int y) { auto c = at(i, x, y); return c[0] > 200 && c[2] < 50 && c[3] == 255; };
+    auto blue = [&](Image const& i, int x, int y) { auto c = at(i, x, y); return c[2] > 200 && c[0] < 50 && c[3] == 255; };
+    auto green = [&](Image const& i, int x, int y) { auto c = at(i, x, y); return c[1] > 200 && c[0] < 50 && c[3] == 255; };
+    using Rgba = std::array<uint8_t, 4>;
+    // Bottom rows: left half red, right half blue. Top row green. Rows run bottom first.
+    auto halves = make(4, 4, [](int x, int y) { return y == 3 ? Rgba{0, 255, 0, 255} : x < 2 ? Rgba{255, 0, 0, 255} : Rgba{0, 0, 255, 255}; });
+
+    auto stretched = Compose(halves, {100, 50, 0, Fit::Stretch, 60});
+    Check(stretched.width == 600 && stretched.height == 300, "composed at 6 px per unit");
+    Check(red(stretched, 10, 10) && blue(stretched, 590, 10) && green(stretched, 300, 290), "stretch covers the panel with one copy");
+    Check(PixelsPerUnit(300, 200) * 300 <= MaxComposeSide + 0.5f, "a large panel stays within the size cap");
+
+    auto rounded = Compose(halves, {100, 50, 5, Fit::Stretch, 60});
+    Check(at(rounded, 0, 0)[3] == 0 && at(rounded, 599, 299)[3] == 0, "rounded corners are cut out");
+    Check(at(rounded, 0, 150)[3] == 255 && at(rounded, 300, 0)[3] == 255, "edges between the corners stay solid");
+
+    // 25-unit tiles, one centred: tile edges at 12.5, 37.5, 62.5 and 87.5 units.
+    auto tiled = Compose(halves, {100, 50, 0, Fit::Tile, 25});
+    Check(red(tiled, 105, 120) && blue(tiled, 180, 120) && red(tiled, 255, 120) && blue(tiled, 330, 120), "tile repeats at Size, centred");
+    Check(blue(tiled, 36, 120), "a tile cut by the panel edge shows its inner half");
+
+    // Frame: the bottom-left third of the source is red, and stays one size.
+    auto corner = make(6, 6, [](int x, int y) { return x < 2 && y < 2 ? Rgba{255, 0, 0, 255} : Rgba{0, 0, 255, 255}; });
+    for (float width : {120.0f, 125.0f}) {
+        auto framed = Compose(corner, {width, 60, 0, Fit::Frame, 30});
+        Check(red(framed, 5, 5) && red(framed, 40, 40) && blue(framed, 240, 150) && blue(framed, framed.width / 2, framed.height / 2),
+              "frame keeps the corners at a third of Size");
+    }
+
+    // Transparent neighbours must not darken what's drawn next to them.
+    auto edge = make(2, 1, [](int x, int) { return x == 0 ? Rgba{255, 255, 255, 255} : Rgba{0, 0, 0, 0}; });
+    auto blended = Compose(edge, {100, 50, 0, Fit::Stretch, 60});
+    auto mid = at(blended, 300, 150);
+    Check(mid[3] > 0 && mid[3] < 255 && mid[0] > 250, "filtering keeps colour at soft edges");
+
+    auto wide = Thumbnail(make(4, 2, [](int, int) { return Rgba{255, 0, 0, 255}; }), 64);
+    Check(wide.width == 64 && wide.height == 64 && at(wide, 32, 5)[3] == 0 && red(wide, 32, 32), "thumbnail fits and centres");
+
+    Check(Compose({}, {100, 50, 0, Fit::Stretch, 60}).Empty() && Compose(halves, {0, 50, 0, Fit::Stretch, 60}).Empty(), "empty input composes nothing");
+    Check(FitFrom(1) == Fit::Tile && FitFrom(2) == Fit::Frame && FitFrom(7) == Fit::Stretch && FitFrom(-1) == Fit::Stretch, "unknown fit is stretch");
+
+    std::vector<unsigned char> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 2, 0, 0, 0, 1, 0};
+    auto size = PngSize(png);
+    Check(size && size->first == 512 && size->second == 256, "PNG size from the header");
+    png[12] = 'X';
+    Check(!PngSize(png), "a PNG must start with an IHDR chunk");
+    png[12] = 'I';
+    png[1] = 'J';
+    Check(!PngSize(png) && !PngSize(std::span<unsigned char const>(png.data(), 10)), "not a PNG");
+
+    // Strength above 1 makes faint pixels more solid, capped at opaque.
+    auto faint = make(2, 2, [](int, int) { return Rgba{255, 255, 255, 60}; });
+    auto boosted = Compose(faint, {100, 50, 0, Fit::Stretch, 60, 2.5f});
+    Check(at(boosted, 300, 150)[3] == 150 && at(Compose(faint, {100, 50, 0, Fit::Stretch, 60, 9.0f}), 300, 150)[3] == 255, "strength boosts alpha");
+
+    // Thumbnails over a backdrop are opaque, with the art blended in.
+    auto swatch = Thumbnail(make(4, 2, [](int x, int) { return x < 2 ? Rgba{255, 255, 255, 255} : Rgba{0, 0, 0, 0}; }), 64, std::array<uint8_t, 3>{20, 20, 20});
+    Check(at(swatch, 32, 5) == std::array<int, 4>{20, 20, 20, 255} && at(swatch, 8, 32) == std::array<int, 4>{255, 255, 255, 255} &&
+              at(swatch, 56, 32) == std::array<int, 4>{20, 20, 20, 255},
+          "thumbnail backdrop shows through transparent art");
+    auto odd = make(3, 3, [](int x, int y) { return Rgba{255, 255, 255, static_cast<uint8_t>(x == 2 || y == 2 ? 255 : 0)}; });
+    Check(at(Thumbnail(odd, 1), 0, 0)[3] == 142, "odd dimensions keep the final row and column");
+    auto strong = Compose(halves, {100, 50, 5, Fit::Stretch, 60, 3});
+    Check(strong.rgba == rounded.rgba, "strength cannot change the antialiasing of opaque corners");
+    auto center = make(9, 9, [](int x, int y) { return x / 3 == 1 && y / 3 == 1 ? Rgba{0, 255, 0, 255} : Rgba{255, 0, 0, 255}; });
+    auto small = Compose(center, {70, 30, 0, Fit::Frame, 200});
+    Check(green(small, small.width / 2, small.height / 2), "an oversized frame retains its middle");
+    Check(DisplayName("zigZag") == "ZigZag" && DisplayName("pattern-grid") == "Pattern Grid", "built-in pattern labels");
+    std::cout << "PASS panel textures, tiling, frame, alpha, odd dimensions and previews\n";
+}
+
 void ConfigFiles() {
     namespace fs = std::filesystem;
     Check(::mkdtemp(modloader::root) != nullptr, "temporary config directory");
     auto dir = ConfigDirectory();
     auto path = dir / (MOD_ID ".json");
     auto queue = dir / (MOD_ID ".Requests.json");
+    auto textures = fs::path(modloader::root) / "Textures";
+    fs::create_directories(textures / "folder.png");
+    std::string bytes(32, 'x');
+    std::ofstream(textures / "z.PNG") << bytes;
+    std::ofstream(textures / "A test.png") << bytes;
+    std::ofstream(textures / "skip.jpg") << bytes;
+    std::ofstream(textures.parent_path() / "outside.png") << bytes;
+    std::error_code ec;
+    using namespace UI::PanelTexture;
+    Check(CustomNames(textures, ec) == std::vector<std::string>{"A test.png", "z.PNG"} && !ec, "scan only PNG files, sorted without case");
+    Check(ReadCustom(textures, "z.PNG").size() == bytes.size() && ReadCustom(textures, "../outside.png").empty() &&
+              ReadCustom(textures, "skip.jpg").empty(), "read only direct custom PNGs");
+    fs::remove(textures / "z.PNG");
+    Check(CustomNames(textures, ec).size() == 1 && ReadCustom(textures, "z.PNG").empty(), "removed textures disappear on refresh");
+    std::ofstream(textures / "z.PNG") << std::string(40, 'y');
+    auto replacement = ReadCustom(textures, "z.PNG");
+    Check(replacement.size() == 40 && replacement.front() == 'y', "replacement under the same filename is re-read");
+    fs::resize_file(textures / "z.PNG", MaxFileBytes + 1);
+    Check(ReadCustom(textures, "z.PNG").empty(), "skip oversized files before allocating");
+    for (size_t i = 0; i < MaxCustom; ++i)
+        std::ofstream(textures / ("sample " + std::to_string(i) + ".png")) << bytes;
+    auto limited = CustomNames(textures, ec);
+    Check(!ec && limited.size() == MaxCustom && limited.front() == "A test.png" && limited.back() != "z.PNG", "cap in filename order");
+    std::cout << "PASS custom PNG listing, removal, replacement and size limits\n";
     // A legacy path that is a directory can never be copied as a file.
     fs::create_directories(dir / "SimpleBSStreamChat.json");
     fs::create_directory(dir / "SimpleBSStreamChat.Requests.json");
     LoadConfig();
+    Check(GetConfig().panelTexture.empty() && GetConfig().panelTextureFit == 1, "existing users start without a texture");
+    GetConfig().panelTexture = "custom:A test.png";
+    GetConfig().panelTextureFit = 2;
+    GetConfig().panelTextureSize = 45;
+    GetConfig().panelTextureOpacity = 1.5f;
     GetConfig().twitchChannel = "newchannel";
     SaveConfig();
     Check(fs::exists(dir / (MOD_ID ".LegacyMigrated")) && WriteFileReplacing(queue, "[]"), "permanent migration failures allow saves");
+    GetConfig().panelTexture.clear();
+    GetConfig().panelTextureFit = 0;
+    GetConfig().panelTextureSize = GetConfig().panelTextureOpacity = 0.0f;
     GetConfig().twitchChannel.clear();
     LoadConfig();
     Check(GetConfig().twitchChannel == "newchannel" && fs::exists(queue), "settings and queue survive a later launch");
+    Check(GetConfig().panelTexture == "custom:A test.png" && GetConfig().panelTextureFit == 2 &&
+              GetConfig().panelTextureSize == 45 && GetConfig().panelTextureOpacity == 1.5f, "texture settings survive a restart");
+    std::ofstream(path) << R"({"PanelTextureFit":17,"PanelTextureSize":-3,"PanelTextureOpacity":42})";
+    LoadConfig();
+    Check(GetConfig().panelTextureFit == 1 && GetConfig().panelTextureSize == 10 && GetConfig().panelTextureOpacity == 3, "clamp texture settings");
     std::ofstream(path) << R"({"FontSize":1e39,"PanelWidth":1,"WhoCanRequest":"2","EnableSongRequests":"false","FilterUsersAllow":1})";
     LoadConfig();
     Check(std::isfinite(GetConfig().fontSize) && GetConfig().panelWidth == 70 && !GetConfig().enableSongRequests &&
@@ -851,6 +975,7 @@ int main(int argc, char** argv) {
     StandaloneStreamChat::GetConfig().showViewerCounts = false;
     EmoteInputBounds(); RequestPermissions(); RequestLimits(); ChatFilters(); StatusLines(); RichTextEscape(); Watchdog(); UpdateNotice();
     Moderation(); EarlyTwitchClose(); OtherPlatforms(); Resources(); GifAndReferences(); Backpressure(); OversizedImages();
+    PanelTextures();
     ConfigFiles();
     std::cout << "All chat native tests passed; external network traffic: none.\n";
 }

@@ -35,7 +35,7 @@ namespace StandaloneStreamChat::UI {
 
   <tab tags='tabs' tab-name='Appearance'>
     <vertical horizontal-fit='PreferredSize' vertical-fit='PreferredSize' spacing='3'>
-      <button text='Panel' on-click='openPanel' pref-width='60' pref-height='11' hover-hint='Size, curve, corners, color, opacity and text size of the chat panel.'/>
+      <button text='Panel' on-click='openPanel' pref-width='60' pref-height='11' hover-hint='Panel size, curve, corners, color, texture, opacity and text size.'/>
       <button text='Positions' on-click='openPositions' pref-width='60' pref-height='11' hover-hint='Where the chat panel sits in the menus and during songs.'/>
     </vertical>
   </tab>
@@ -124,9 +124,24 @@ namespace StandaloneStreamChat::UI {
     <slider-setting text='Counter' pref-width='64' value='viewerCountSize' min='1.5' max='6' increment='0.1' apply-on-change='true' hover-hint='Size of the viewer-count numbers and platform icons at the top of the chat panel.'/>
     <slider-setting text='Opacity' pref-width='64' value='backgroundOpacity' min='0' max='1' increment='0.05' apply-on-change='true' hover-hint='Window backdrop transparency. 0 = invisible backdrop, text stays.'/>
     <slider-setting text='Highlight' pref-width='64' value='highlightOpacity' min='0.1' max='1' increment='0.05' apply-on-change='true' hover-hint='Darkness of the backdrop behind each message (with Highlight Messages on).'/>
-    <button text='Reset Default Appearance' on-click='resetAppearance' pref-width='64' pref-height='8' hover-hint='Put every setting on this page back to its default. The panel position is kept.'/>
+    <button text='Reset Default Appearance' on-click='resetAppearance' pref-width='64' pref-height='8' hover-hint='Restore panel defaults and clear the texture. The panel position is kept.'/>
   </vertical>
 </horizontal>
+)BSML";
+
+    // The Panel Texture window beside Appearance > Panel. Values bind to
+    // TextureHost; the list is filled in code. It is taller than the screen, so
+    // it stands on the screen's bottom edge: centred, it reached into the floor.
+    inline constexpr std::string_view TextureBsml = R"BSML(
+<vertical bg='round-rect-panel' pad='3' spacing='0' child-control-height='false' child-align='UpperCenter' horizontal-fit='PreferredSize' vertical-fit='PreferredSize' anchor-min-y='0' anchor-max-y='0' pivot-y='0' anchor-pos-y='2'>
+  <text text='Panel Texture' font-size='5' align='Center' word-wrapping='false' pref-width='74' size-delta-y='6'/>
+  <list id='textureList' select-cell='textureSelected' list-style='List' visible-cells='4' cell-size='8.5' list-width='74' expand-cell='true'/>
+  <list-setting text='Fit' pref-width='74' value='textureFit' options='fitOptions' apply-on-change='true' hover-hint='Tile repeats the texture at Size. Stretch covers the panel with one copy. Frame keeps the corners at a third of Size and stretches the rest.'/>
+  <slider-setting text='Size' pref-width='74' value='textureSize' min='10' max='200' increment='5' apply-on-change='true' hover-hint='How wide one copy of the texture draws, for Tile and Frame.'/>
+  <slider-setting text='Strength' pref-width='74' value='textureOpacity' min='0' max='3' increment='0.05' apply-on-change='true' hover-hint='0 hides the texture. 1 keeps its original opacity. Higher values strengthen translucent details.'/>
+  <button text='Refresh List' on-click='refreshTextures' pref-width='34' pref-height='8' hover-hint='Reload up to 64 PNGs, at most 2048 × 2048 and 16 MiB each.'/>
+  <text text='Add PNGs to /sdcard/ModData/com.beatgames.beatsaber/Mods/)BSML" MOD_ID R"BSML(/Textures' font-size='2.6' font-color='#AAAAAA' align='Center' word-wrapping='true' pref-width='74' size-delta-y='7'/>
+</vertical>
 )BSML";
 
     // The Positions page, from the Appearance tab. A column as wide as the

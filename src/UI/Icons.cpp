@@ -1,4 +1,5 @@
 #include "UI/Icons.hpp"
+#include "Compat.hpp"
 
 #include "bsml/shared/Helpers/utilities.hpp"
 
@@ -79,8 +80,13 @@ namespace StandaloneStreamChat::UI::Icons {
             return sprite;
         }
 
+        // The GC doesn't scan the mod's memory, so it could free plain pointers kept
+        // in statics. Every slot is allocated and never destroyed: the loader unloads
+        // the mod after il2cpp has shut down, when freeing the handles would crash.
+        using SpriteSlot = SafeUnityPtr<UnityEngine::Sprite*>;
+
         // Reloads if Unity destroyed the cached sprite anyway.
-        UnityEngine::Sprite* Cached(UnityW<UnityEngine::Sprite>& slot, std::span<unsigned char const> png) {
+        UnityEngine::Sprite* Cached(SpriteSlot& slot, std::span<unsigned char const> png) {
             if (!slot)
                 slot = Load(png);
             return slot.ptr();
@@ -114,45 +120,46 @@ namespace StandaloneStreamChat::UI::Icons {
     }
 
     UnityEngine::Sprite* Lock() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         return Cached(sprite, LockPng);
     }
 
     UnityEngine::Sprite* Unlock() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         return Cached(sprite, UnlockPng);
     }
 
     UnityEngine::Sprite* Move(int mode) {
-        static UnityW<UnityEngine::Sprite> sprites[4];
+        static auto* sprites = new SpriteSlot[4];
         static constexpr std::span<unsigned char const> pngs[4] = {MoveFreePng, MoveXPng, MoveYPng, MoveZPng};
         mode = std::clamp(mode, 0, 3);
         return Cached(sprites[mode], pngs[mode]);
     }
 
     UnityEngine::Sprite* Accept() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         return Cached(sprite, AcceptPng);
     }
 
     UnityEngine::Sprite* Deny() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         return Cached(sprite, DenyPng);
     }
 
     UnityEngine::Sprite* Requests(bool unread) {
-        static UnityW<UnityEngine::Sprite> sprite, unreadSprite;
+        static auto& sprite = *new SpriteSlot;
+        static auto& unreadSprite = *new SpriteSlot;
         return unread ? Cached(unreadSprite, RequestsUnreadPng) : Cached(sprite, RequestsPng);
     }
 
     UnityEngine::Sprite* ChatMode() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         return Cached(sprite, ChatPng);
     }
 
     // The progress ring: 64 px, outer radius 29, inner 21.
     UnityEngine::Sprite* Ring() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         if (!sprite) {
             sprite = Draw(64, [](float x, float y) {
                 float distance = std::hypot(x - 32.0f, y - 32.0f);
@@ -163,7 +170,7 @@ namespace StandaloneStreamChat::UI::Icons {
     }
 
     UnityEngine::Sprite* ArrowUp() {
-        static UnityW<UnityEngine::Sprite> sprite;
+        static auto& sprite = *new SpriteSlot;
         if (!sprite) {
             // A triangle pointing up; coverage is the distance inside its
             // nearest edge, which antialiases the outline.
@@ -187,8 +194,8 @@ namespace StandaloneStreamChat::UI::Icons {
         // Corner / (ppu / reference) units, so ppu = Corner * reference / radius.
         constexpr int Corner = 32;
         constexpr int Size = Corner * 2 + 2;
-        static UnityW<UnityEngine::Texture2D> texture;
-        static std::map<std::pair<int, int>, UnityW<UnityEngine::Sprite>> sprites;  // by (radius, reference) in hundredths
+        static auto& texture = *new SafeUnityPtr<UnityEngine::Texture2D*>;
+        static auto& sprites = *new std::map<std::pair<int, int>, SpriteSlot>;  // by (radius, reference) in hundredths
         if (!texture) {
             sprites.clear();
             texture = DrawTexture(Size, [](float x, float y) {
@@ -201,14 +208,16 @@ namespace StandaloneStreamChat::UI::Icons {
         if (!sprite) {
             sprite = UnityEngine::Sprite::Create(texture.ptr(), UnityEngine::Rect(0.0f, 0.0f, Size, Size), UnityEngine::Vector2(0.5f, 0.5f),
                                                  Corner * referencePixelsPerUnit / radius, 0, UnityEngine::SpriteMeshType::FullRect,
-                                                 UnityEngine::Vector4(Corner, Corner, Corner, Corner));
+                                                 UnityEngine::Vector4(Corner, Corner, Corner, Corner)).ptr();
             sprite->set_hideFlags(UnityEngine::HideFlags::DontUnloadUnusedAsset);
         }
         return sprite.ptr();
     }
 
     UnityEngine::Sprite* Platform(Chat::ChatPlatform platform) {
-        static UnityW<UnityEngine::Sprite> twitch, youTube, kick;
+        static auto& twitch = *new SpriteSlot;
+        static auto& youTube = *new SpriteSlot;
+        static auto& kick = *new SpriteSlot;
         switch (platform) {
             case Chat::ChatPlatform::Twitch:
                 return Cached(twitch, TwitchPng);

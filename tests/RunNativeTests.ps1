@@ -47,7 +47,7 @@ function Invoke-Compiler {
     & wsl.exe -d Ubuntu --exec clang++ @pcFlags @($args | ForEach-Object { ConvertTo-WslPath $_ })
 }
 $units = @((Join-Path $PSScriptRoot 'ChatNativeTests.cpp'))
-foreach ($file in @('Config.cpp','Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
+foreach ($file in @('Config.cpp','Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp','UI/PanelTexture.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
 $objects = @()
 $compileLog = Join-Path $outputRoot 'compile.log'
 Set-Content -LiteralPath $compileLog -Value ''

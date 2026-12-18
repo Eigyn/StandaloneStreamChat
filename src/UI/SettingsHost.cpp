@@ -2,6 +2,7 @@
 #include "UI/ChatPanel.hpp"
 #include "UI/HexColor.hpp"
 #include "UI/SettingsFlowCoordinator.hpp"
+#include "UI/TextureHost.hpp"
 #include "Chat/ChatFilter.hpp"
 #include "Chat/ChatManager.hpp"
 #include "Requests/SongRequestManager.hpp"
@@ -30,6 +31,7 @@ namespace {
 
     std::array<int, 4> channelEditGenerations{};
     int saveGeneration = 0;
+    int applyGeneration = 0;
 
     std::string Trim(std::string value) {
         auto notSpace = [](unsigned char c) { return !std::isspace(c); };
@@ -90,9 +92,26 @@ namespace {
 
     template <typename T, typename V>
     void SetAppearance(T Config::*field, V value) {
+        if (GetConfig().*field == value)
+            return;
         GetConfig().*field = value;
         ScheduleSave();
+        ++applyGeneration;
         ChatPanel::ApplyConfig();
+    }
+
+    // For sliders that refit every message or redraw the panel texture. That
+    // takes several frames on a headset, so wait until the slider pauses.
+    void SetLayout(float Config::*field, float value) {
+        if (GetConfig().*field == value)
+            return;
+        GetConfig().*field = value;
+        ScheduleSave();
+        int current = ++applyGeneration;
+        BSML::MainThreadScheduler::ScheduleAfterTime(0.1f, [current] {
+            if (current == applyGeneration)
+                ChatPanel::ApplyConfig();
+        });
     }
 
     // Request limits; the request threads read them as they need them.
@@ -130,21 +149,21 @@ namespace StandaloneStreamChat {
     void SettingsHost::set_enableKick(bool value) { SetEnabled(ChatPlatform::Kick, &Config::enableKick, value); }
 
     float SettingsHost::get_curveAmount() { return GetConfig().curveAmount; }
-    void SettingsHost::set_curveAmount(float value) { SetAppearance(&Config::curveAmount, value); }
+    void SettingsHost::set_curveAmount(float value) { SetLayout(&Config::curveAmount, value); }
     // Below 0 (set in the file) only until the panel first appears, which is
     // before the settings can be opened.
     float SettingsHost::get_cornerRadius() { return std::max(0.0f, GetConfig().cornerRadius); }
-    void SettingsHost::set_cornerRadius(float value) { SetAppearance(&Config::cornerRadius, value); }
+    void SettingsHost::set_cornerRadius(float value) { SetLayout(&Config::cornerRadius, value); }
     float SettingsHost::get_panelWidth() { return GetConfig().panelWidth; }
-    void SettingsHost::set_panelWidth(float value) { SetAppearance(&Config::panelWidth, value); }
+    void SettingsHost::set_panelWidth(float value) { SetLayout(&Config::panelWidth, value); }
     float SettingsHost::get_panelHeight() { return GetConfig().panelHeight; }
-    void SettingsHost::set_panelHeight(float value) { SetAppearance(&Config::panelHeight, value); }
+    void SettingsHost::set_panelHeight(float value) { SetLayout(&Config::panelHeight, value); }
     UnityEngine::Color SettingsHost::get_backgroundColor() {
         return UI::ColorFromHex(GetConfig().backgroundColor, UnityEngine::Color(0.0f, 0.0f, 0.0f, 1.0f));
     }
     void SettingsHost::set_backgroundColor(UnityEngine::Color value) { SetAppearance(&Config::backgroundColor, UI::HexFromColor(value)); }
     float SettingsHost::get_fontSize() { return GetConfig().fontSize; }
-    void SettingsHost::set_fontSize(float value) { SetAppearance(&Config::fontSize, value); }
+    void SettingsHost::set_fontSize(float value) { SetLayout(&Config::fontSize, value); }
     float SettingsHost::get_viewerCountSize() { return GetConfig().viewerCountSize; }
     void SettingsHost::set_viewerCountSize(float value) { SetAppearance(&Config::viewerCountSize, value); }
     float SettingsHost::get_backgroundOpacity() { return GetConfig().backgroundOpacity; }
@@ -164,10 +183,16 @@ namespace StandaloneStreamChat {
         config.fontSize = defaults.fontSize;
         config.viewerCountSize = defaults.viewerCountSize;
         config.backgroundOpacity = defaults.backgroundOpacity;
+        config.panelTexture.clear();
+        config.panelTextureFit = defaults.panelTextureFit;
+        config.panelTextureSize = defaults.panelTextureSize;
+        config.panelTextureOpacity = defaults.panelTextureOpacity;
         config.highlightOpacity = defaults.highlightOpacity;
         SaveConfig();
         ChatPanel::ApplyConfig();
         // Each control shows its own copy of its value; have them all read the config again.
+        if (auto texture = TextureHost::Current())
+            texture->ReceiveValues();
         for (auto slider : get_gameObject()->GetComponentsInChildren<BSML::SliderSetting*>(true))
             slider->ReceiveValue();
         for (auto color : get_gameObject()->GetComponentsInChildren<BSML::ColorSetting*>(true))

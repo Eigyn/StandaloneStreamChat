@@ -2,6 +2,7 @@
 #include "UI/ChatPanel.hpp"
 #include "UI/Settings.hpp"
 #include "UI/SettingsBsml.hpp"
+#include "UI/TextureHost.hpp"
 
 #include "bsml/shared/Helpers/creation.hpp"
 #include "bsml/shared/BSML/Components/Settings/ToggleSetting.hpp"
@@ -10,6 +11,7 @@
 
 DEFINE_TYPE(StandaloneStreamChat, SettingsViewController);
 DEFINE_TYPE(StandaloneStreamChat, PanelViewController);
+DEFINE_TYPE(StandaloneStreamChat, TextureViewController);
 DEFINE_TYPE(StandaloneStreamChat, PositionsViewController);
 DEFINE_TYPE(StandaloneStreamChat, SettingsFlowCoordinator);
 
@@ -28,6 +30,18 @@ namespace StandaloneStreamChat {
         if (firstActivation)
             UI::BuildSettingsView(this, UI::PanelBsml);
     }
+
+    void TextureViewController::DidActivate(bool firstActivation, bool, bool) {
+        if (firstActivation)
+            TextureHost::Create(this);
+        else if (auto host = GetComponent<TextureHost*>())
+            host->ReceiveValues();
+    }
+
+    // A screen hides its old window only when the fade-out ends, and the next screen
+    // change cancels that fade, leaving the window active: unseen but still clickable.
+    // So a side window hides at once; showing it again turns it back on.
+    void TextureViewController::DidDeactivate(bool, bool) { DeactivateGameObject(); }
 
     void PositionsViewController::DidActivate(bool firstActivation, bool, bool) {
         if (firstActivation) {
@@ -50,8 +64,15 @@ namespace StandaloneStreamChat {
         set_showBackButton(true);
         _settingsView = BSML::Helpers::CreateViewController<SettingsViewController*>();
         _panelView = BSML::Helpers::CreateViewController<PanelViewController*>();
+        _textureView = BSML::Helpers::CreateViewController<TextureViewController*>();
         _positionsView = BSML::Helpers::CreateViewController<PositionsViewController*>();
         ProvideInitialViewControllers(_settingsView, nullptr, nullptr, nullptr, nullptr);
+    }
+
+    void SettingsFlowCoordinator::TopViewControllerWillChange(HMUI::ViewController* oldView, HMUI::ViewController* newView,
+                                                               HMUI::ViewController_AnimationType animation) {
+        if (newView == _panelView || oldView == _panelView)
+            SetRightScreenViewController(newView == _panelView ? _textureView : nullptr, animation);
     }
 
     void SettingsFlowCoordinator::BackButtonWasPressed(HMUI::ViewController* topViewController) {

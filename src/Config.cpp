@@ -232,6 +232,14 @@ namespace StandaloneStreamChat {
         Read(doc, "CornerRadius", config.cornerRadius);
         Read(doc, "BackgroundColor", config.backgroundColor);
         Read(doc, "BackgroundOpacity", config.backgroundOpacity);
+        Read(doc, "PanelTexture", config.panelTexture);
+        Read(doc, "PanelTextureFit", config.panelTextureFit);
+        Read(doc, "PanelTextureSize", config.panelTextureSize);
+        Read(doc, "PanelTextureOpacity", config.panelTextureOpacity);
+        if (config.panelTextureFit < 0 || config.panelTextureFit > 2)
+            config.panelTextureFit = 1;
+        config.panelTextureSize = std::clamp(config.panelTextureSize, 10.0f, 200.0f);
+        config.panelTextureOpacity = std::clamp(config.panelTextureOpacity, 0.0f, 3.0f);
         // Keep file overrides within the appearance sliders' ranges before allocating UI.
         config.fontSize = std::clamp(config.fontSize, 2.0f, 6.0f);
         config.viewerCountSize = std::clamp(config.viewerCountSize, 1.5f, 6.0f);
@@ -314,6 +322,10 @@ namespace StandaloneStreamChat {
         writer.Key("CornerRadius"); writer.Double(config.cornerRadius);
         writer.Key("BackgroundColor"); writer.String(config.backgroundColor.c_str(), config.backgroundColor.size());
         writer.Key("BackgroundOpacity"); writer.Double(config.backgroundOpacity);
+        writer.Key("PanelTexture"); writer.String(config.panelTexture.c_str(), config.panelTexture.size());
+        writer.Key("PanelTextureFit"); writer.Int(config.panelTextureFit);
+        writer.Key("PanelTextureSize"); writer.Double(config.panelTextureSize);
+        writer.Key("PanelTextureOpacity"); writer.Double(config.panelTextureOpacity);
         writer.Key("PanelUnlocked"); writer.Bool(config.panelUnlocked);
         writer.Key("PanelMoveMode"); writer.Int(config.panelMoveMode);
         writer.Key("PositionX"); writer.Double(config.positionX);
