@@ -52,6 +52,7 @@ int kickFrame = 0, pongs = 0;
 std::atomic<int> tokenCalls{0}, pongsDuringRefresh{0};
 std::atomic<bool> refreshing{false};
 std::string imageBytes = "image bytes";
+std::string liveUrl;
 std::string youTubeBody;  // replaces the default YouTube poll reply when set
 std::atomic<int> ffzStatus{200}, httpCalls{0}, channelCalls{0};
 void Check(bool condition, char const* reason) {
@@ -98,6 +99,10 @@ HttpClient::HttpClient(std::atomic<bool> const&) {}
 HttpClient::~HttpClient() = default;
 HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::string> const&, StopWhen) {
     ++Fixture::httpCalls;
+    if (url.ends_with("/live")) {
+        Fixture::liveUrl = url;
+        return {200, R"(<link rel="canonical" href="https://www.youtube.com/watch?v=AAAAAAAAAAA">)"};
+    }
     if (url.starts_with("fixture:")) return {200, Fixture::imageBytes};
     if (url.find("/room/") != std::string::npos)
         return {Fixture::ffzStatus, R"({"room":{"twitch_id":1234},"sets":{"1":{"emoticons":[{"id":4,"name":"ChannelFfz","urls":{"2":"https://fixture/ffz.png"}}]}}})"};
@@ -201,6 +206,11 @@ void EarlyTwitchClose() {
 }
 void OtherPlatforms() {
     std::atomic<bool> stop{false}; Net::HttpClient http(stop);
+    YouTubeChatClient profile("youtube.com/@Name?x", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
+    profile.ResolveLiveVideoId(http);
+    Check(Fixture::liveUrl == "https://youtube.com/@Name/live", "YouTube profile without scheme");
+    KickChatClient slug("www.kick.com/Name?x", [](ChatMessage) {}, [](std::string, bool) {});
+    Check(slug._channel == "name", "Kick profile without scheme");
     YouTubeChatClient youtube("@fixture", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
     auto result = youtube.Poll(http);
     Check(result.valid && result.messages.size() == 3, "YouTube ordered message/delete/user-purge actions");

@@ -55,13 +55,15 @@ namespace StandaloneStreamChat::Chat {
                 if (!std::isspace(static_cast<unsigned char>(c)))
                     value.push_back(c);
             }
+            value = Lowercase(value);
+            if (value.starts_with("kick.com/") || value.starts_with("www.kick.com/") || value.starts_with("m.kick.com/"))
+                value.insert(0, "https://");
             if (auto scheme = value.find("://"); scheme != std::string::npos) {
                 auto pathStart = value.find('/', scheme + 3);
                 value = pathStart == std::string::npos ? "" : value.substr(pathStart + 1);
                 value = value.substr(0, value.find_first_of("/?#"));
             }
             value.erase(0, value.find_first_not_of("@#"));
-            value = Lowercase(value);
             if (value.starts_with("chatroom:"))
                 value.erase(0, 9);
             return value;

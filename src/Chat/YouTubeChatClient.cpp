@@ -73,6 +73,10 @@ namespace StandaloneStreamChat::Chat {
         }
 
         std::string BuildLiveUrl(std::string channel) {
+            auto host = channel.substr(0, channel.find('/'));
+            std::transform(host.begin(), host.end(), host.begin(), [](unsigned char c) { return std::tolower(c); });
+            if (host == "youtube.com" || host == "www.youtube.com" || host == "m.youtube.com")
+                channel.insert(0, "https://");
             if (channel.starts_with("http://"))
                 channel.replace(0, 7, "https://");
             if (channel.starts_with("https://")) {
