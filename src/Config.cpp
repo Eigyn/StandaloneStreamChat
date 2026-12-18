@@ -18,7 +18,7 @@
 namespace StandaloneStreamChat {
     namespace {
         Config config;
-        // Set during startup, before the queue saver runs. A failed copy must remain
+        // Set during startup, before the queue saver runs. A full disk must leave a copy
         // eligible for retry even if settings or requests change during this run.
         bool canSaveConfig = true;
         bool canSaveQueue = true;
@@ -73,18 +73,24 @@ namespace StandaloneStreamChat {
         }
 
         // Lowercase and trimmed, as the Filters tab adds them; anything else in the file is fixed up.
-        void Read(rapidjson::Value const& obj, char const* key, std::vector<std::string>& out, bool words) {
+        bool ReadFilterList(rapidjson::Value const& obj, char const* key, std::vector<std::string>& out, bool words) {
             auto it = obj.FindMember(key);
-            if (it == obj.MemberEnd() || !it->value.IsArray())
-                return;
+            if (it == obj.MemberEnd())
+                return true;
+            if (!it->value.IsArray())
+                return false;
             out.clear();
+            bool valid = true;
             for (auto const& item : it->value.GetArray()) {
-                if (!item.IsString())
+                if (!item.IsString()) {
+                    valid = false;
                     continue;
+                }
                 auto entry = Chat::NormalizeFilterEntry({item.GetString(), item.GetStringLength()}, words);
                 if (!entry.empty() && std::find(out.begin(), out.end(), entry) == out.end())
                     out.push_back(std::move(entry));
             }
+            return valid;
         }
 
         template <typename T>
@@ -104,26 +110,30 @@ namespace StandaloneStreamChat {
             auto from = directory / (std::string(LegacyId) + std::string(suffix));
             auto to = directory / (std::string(MOD_ID) + std::string(suffix));
             std::error_code ec;
-            bool exists = std::filesystem::exists(to, ec);
-            if (ec)
-                return false;
-            if (exists)
+            // Only a full disk should block future saves for a migration retry.
+            // A legacy directory or inaccessible file must not disable saving forever.
+            auto failed = [&](std::error_code error) {
+                WARNING("Could not copy {} to {}: {}", from.string(), to.string(), error.message());
+                return error != std::errc::no_space_on_device;
+            };
+            if (std::filesystem::exists(to, ec))
                 return true;
-            exists = std::filesystem::exists(from, ec);
-            if (ec || !exists)
-                return !ec;
+            if (ec)
+                return failed(ec);
+            if (!std::filesystem::exists(from, ec))
+                return ec ? failed(ec) : true;
             auto temp = to;
             temp += ".migrating";
             std::filesystem::copy_file(from, temp, std::filesystem::copy_options::overwrite_existing, ec);
             if (!ec)
                 std::filesystem::rename(temp, to, ec);
             if (ec) {
-                WARNING("Could not copy {} to {}: {}", from.string(), to.string(), ec.message());
                 std::error_code ignored;
                 std::filesystem::remove(temp, ignored);
-            } else
-                INFO("Copied {} from {}", to.filename().string(), from.filename().string());
-            return !ec;
+                return failed(ec);
+            }
+            INFO("Copied {} from {}", to.filename().string(), from.filename().string());
+            return true;
         }
     }
 
@@ -164,7 +174,7 @@ namespace StandaloneStreamChat {
         auto migration = ConfigDirectory() / (MOD_ID ".LegacyMigrated");
         std::error_code migrationError;
         bool migrated = std::filesystem::exists(migration, migrationError);
-        canSaveConfig = canSaveQueue = !migrationError;
+        canSaveConfig = canSaveQueue = migrationError != std::errc::no_space_on_device;
         if (!migrated && !migrationError) {
             canSaveConfig = CopyLegacyFile(".json");
             canSaveQueue = CopyLegacyFile(".Requests.json");
@@ -262,13 +272,13 @@ namespace StandaloneStreamChat {
         Read(doc, "MaxLengthMinutes", config.maxLengthMinutes);
         Read(doc, "MaxNps", config.maxNps);
         Read(doc, "PersistRequestQueue", config.persistRequestQueue);
-        Read(doc, "FilterUsers", config.filterUsers, false);
-        Read(doc, "FilterWords", config.filterWords, true);
+        bool userList = ReadFilterList(doc, "FilterUsers", config.filterUsers, false);
+        bool wordList = ReadFilterList(doc, "FilterWords", config.filterWords, true);
         bool userMode = ReadFilterMode(doc, "FilterUsersAllow", config.filterUsersAllow);
         bool wordMode = ReadFilterMode(doc, "FilterWordsAllow", config.filterWordsAllow);
-        if ((!userMode && !config.filterUsers.empty()) || (!wordMode && !config.filterWords.empty())) {
-            // Neither list mode is safe to guess. Require a settings review before reconnecting.
-            WARNING("Unreadable filter mode. Check Filters before re-enabling chat channels.");
+        config.filterSettingsInvalid = !userList || !wordList || !userMode || !wordMode;
+        if (config.filterSettingsInvalid) {
+            WARNING("{}", FilterSettingsWarning);
             config.enableTwitch = config.enableYouTube = config.enableKick = false;
         }
         if (auto it = doc.FindMember("HideCommands"); it != doc.MemberEnd())

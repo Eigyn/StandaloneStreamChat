@@ -12,17 +12,25 @@ namespace StandaloneStreamChat::Chat {
         return result.ec == std::errc{} && result.ptr == text.data() + text.size() ? value : 0;
     }
 
+    // Twitch and Kick put the channel after a route in pop-out and dashboard links.
+    inline std::string ProfileLogin(std::string_view path) {
+        if (path.starts_with("popout/") || path.starts_with("u/"))
+            path.remove_prefix(path.find('/') + 1);
+        while (path.starts_with('@') || path.starts_with('#'))
+            path.remove_prefix(1);
+        return std::string(path.substr(0, path.find_first_of("/?#")));
+    }
+
     // IRC, viewer counts and third-party resources must use the same login.
     inline std::string TwitchLogin(std::string_view input) {
         std::string login;
         for (unsigned char c : input)
             if (!std::isspace(c))
                 login.push_back(static_cast<char>(std::tolower(c)));
-        for (std::string_view prefix : {"https://", "http://", "www.", "m.", "twitch.tv/"})
+        for (std::string_view prefix : {"https://", "http://", "www.", "m.", "dashboard.", "twitch.tv/"})
             if (login.starts_with(prefix))
                 login.erase(0, prefix.size());
-        login.erase(0, login.find_first_not_of("@#"));
-        return login.substr(0, login.find_first_of("/?#"));
+        return ProfileLogin(login);
     }
 
     inline bool ContainsMention(std::string_view text, std::string_view login) {

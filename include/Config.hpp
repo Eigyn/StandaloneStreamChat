@@ -116,8 +116,11 @@ namespace StandaloneStreamChat {
         bool filterUsersAllow = false;
         std::vector<std::string> filterWords;
         bool filterWordsAllow = false;
-        bool hideCommands = false;  // keep "!" messages out of the feed
+        bool hideCommands = false;
+        bool filterSettingsInvalid = false;  // startup warning only, never saved  // keep "!" messages out of the feed
     };
+
+    inline constexpr char FilterSettingsWarning[] = "Unreadable filter mode or list. Check Filters before re-enabling chat channels.";
 
     Config& GetConfig();
     void LoadConfig();

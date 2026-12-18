@@ -16,12 +16,16 @@ $utf8 = [System.Text.UTF8Encoding]::new($false)
 # Keep JSON helper bodies unchanged; replace only their Unity include chain.
 $json = [System.IO.File]::ReadAllText((Join-Path $qmodRoot 'include/Chat/Json.hpp'))
 $headers = '#include "rapidjson/document.h"' + [Environment]::NewLine + '#include "rapidjson/stringbuffer.h"' + [Environment]::NewLine + '#include "rapidjson/writer.h"'
+# Config.cpp only needs the JSON headers and a test-owned settings directory.
+New-Item -ItemType Directory -Path (Join-Path $outputRoot 'shim/scotland2/shared') -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/Compat.hpp'), $headers + [Environment]::NewLine + '#include "rapidjson/prettywriter.h"', $utf8)
+[System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/scotland2/shared/modloader.h'), 'namespace modloader { std::filesystem::path get_external_dir(); }', $utf8)
 [System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/Chat/Json.hpp'), $json.Replace('#include "Compat.hpp"', $headers), $utf8)
 $logging = '#pragma once' + [Environment]::NewLine + '#include "fmt/format.h"' + [Environment]::NewLine + '#define INFO(...) ((void)0)' + [Environment]::NewLine + '#define DEBUG(...) ((void)0)' + [Environment]::NewLine + '#define ERROR(...) ((void)0)' + [Environment]::NewLine + '#define WARNING(...) ((void)0)'
 [System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/logging.hpp'), $logging, $utf8)
 # The build passes VERSION on the command line; BeatSaver.cpp's User-Agent needs one.
 $versionShim = Join-Path $outputRoot 'shim/version.hpp'
-[System.IO.File]::WriteAllText($versionShim, '#define VERSION "native-test"', $utf8)
+[System.IO.File]::WriteAllText($versionShim, '#define VERSION "native-test"' + [Environment]::NewLine + '#define MOD_ID "StandaloneStreamChatTest"', $utf8)
 # Exercise the production download queue without requiring a Unity process.
 $atlas = [System.IO.File]::ReadAllText((Join-Path $qmodRoot 'src/UI/EmoteAtlas.cpp'))
 $start = $atlas.IndexOf('    // One worker,')
@@ -43,7 +47,7 @@ function Invoke-Compiler {
     & wsl.exe -d Ubuntu --exec clang++ @pcFlags @($args | ForEach-Object { ConvertTo-WslPath $_ })
 }
 $units = @((Join-Path $PSScriptRoot 'ChatNativeTests.cpp'))
-foreach ($file in @('Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
+foreach ($file in @('Config.cpp','Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
 $objects = @()
 $compileLog = Join-Path $outputRoot 'compile.log'
 Set-Content -LiteralPath $compileLog -Value ''

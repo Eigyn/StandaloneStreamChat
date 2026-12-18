@@ -6,6 +6,8 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -14,6 +16,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -66,8 +69,13 @@ void Wait(std::function<bool()> ready) {
     Check(ready(), "worker did not complete");
 }
 }
-namespace StandaloneStreamChat {
-Config& GetConfig() { static Config config; config.showViewerCounts = false; return config; }
+namespace modloader {
+#ifdef __ANDROID__
+char root[] = "/data/local/tmp/ssc-config-XXXXXX";
+#else
+char root[] = "/tmp/ssc-config-XXXXXX";
+#endif
+std::filesystem::path get_external_dir() { return root; }
 }
 namespace StandaloneStreamChat::Net {
 TlsConnection::TlsConnection(std::atomic<bool> const& stopping) : _stopping(stopping) {}
@@ -106,11 +114,13 @@ HttpClient::Response HttpClient::Get(std::string const& url, std::vector<std::st
     if (url.find("/live_chat?") != std::string::npos) {
         ++Fixture::chatPages;
         if (url.ends_with("gamerdude99")) return {404, ""};
+        if (url.ends_with("scheduled99")) return {200, "<html>chat unavailable</html>"};
         return {200, R"("INNERTUBE_API_KEY":"k","INNERTUBE_CONTEXT_CLIENT_VERSION":"2.0")"
                      R"(<script>var ytInitialData = {"contents":{"liveChatRenderer":{"continuations":[{"invalidationContinuationData":{"continuation":"c0"}}]}}};</script>)"};
     }
     if (url.ends_with("/live")) {
         Fixture::liveUrl = url;
+        if (url.ends_with("/@scheduled99/live")) return {404, ""};
         return {200, R"(<link rel="canonical" href="https://www.youtube.com/watch?v=AAAAAAAAAAA">)"};
     }
     if (url.starts_with("fixture:")) return {200, Fixture::imageBytes};
@@ -149,6 +159,8 @@ HttpClient::Response HttpClient::PostJson(std::string const& url, std::string_vi
         Fixture::Check(body.find(R"("continuation":"c0")") != body.npos, "retry original continuation");
         auto status = Fixture::pollStatuses.front();
         Fixture::pollStatuses.pop_front();
+        if (status == -1) throw std::runtime_error("connection reset");
+        if (status == -2) return {200, "{}"};
         if (status) return {status, ""};
     }
     if (url.find("youtube") != std::string::npos && !Fixture::youTubeBody.empty())
@@ -221,11 +233,69 @@ void EarlyTwitchClose() {
     client.Run();
     Check(reports.back().ends_with("retrying in 2s") && visible == 2, "early Twitch closes back off within one outage");
 }
+void ConfigFiles() {
+    namespace fs = std::filesystem;
+    Check(::mkdtemp(modloader::root) != nullptr, "temporary config directory");
+    auto dir = ConfigDirectory();
+    auto path = dir / (MOD_ID ".json");
+    auto queue = dir / (MOD_ID ".Requests.json");
+    // A legacy path that is a directory can never be copied as a file.
+    fs::create_directories(dir / "SimpleBSStreamChat.json");
+    fs::create_directory(dir / "SimpleBSStreamChat.Requests.json");
+    LoadConfig();
+    GetConfig().twitchChannel = "newchannel";
+    SaveConfig();
+    Check(fs::exists(dir / (MOD_ID ".LegacyMigrated")) && WriteFileReplacing(queue, "[]"), "permanent migration failures allow saves");
+    GetConfig().twitchChannel.clear();
+    LoadConfig();
+    Check(GetConfig().twitchChannel == "newchannel" && fs::exists(queue), "settings and queue survive a later launch");
+    std::ofstream(path) << R"({"FontSize":1e39,"PanelWidth":1,"WhoCanRequest":"2","EnableSongRequests":"false","FilterUsersAllow":1})";
+    LoadConfig();
+    Check(std::isfinite(GetConfig().fontSize) && GetConfig().panelWidth == 70 && !GetConfig().enableSongRequests &&
+              GetConfig().whoCanRequest.Get() == 2 && GetConfig().filterUsersAllow, "clamp invalid sizes and keep restrictive settings");
+    for (auto field : {R"("FilterUsers":"bob")", R"("FilterWords":false)", R"("FilterUsers":["abc",42])",
+                       R"("FilterWords":["spam"],"FilterWordsAllow":"bad")"}) {
+        std::ofstream(path) << R"({"EnableTwitch":true,"EnableYouTube":true,"EnableKick":true,)" << field << "}";
+        LoadConfig();
+        auto const& config = GetConfig();
+        Check(config.filterSettingsInvalid && !config.enableTwitch && !config.enableYouTube && !config.enableKick,
+              "malformed filters disable all channels and flag the startup warning");
+    }
+    fs::remove(path);
+    fs::create_directory(path);
+    LoadConfig();
+    SaveConfig();
+    Check(fs::is_directory(path), "an unreadable config path survives later saves");
+    fs::remove_all(modloader::root);
+    std::cout << "PASS permanent migration failures and invalid filter settings\n";
+}
 void OtherPlatforms() {
     std::atomic<bool> stop{false}; Net::HttpClient http(stop);
     YouTubeChatClient profile("youtube.com/@Name?x", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
     profile.ResolveLiveVideoId(http);
     Check(Fixture::liveUrl == "https://youtube.com/@Name/live", "YouTube profile without scheme");
+    for (auto input : {"youtube.com/@Name/featured/", "https://youtube.com/@Name/streams?view=2", "youtube.com/@Name/videos#more"}) {
+        YouTubeChatClient tab(input, std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
+        tab.ResolveLiveVideoId(http);
+        Check(Fixture::liveUrl == "https://youtube.com/@Name/live", "strip the YouTube channel tab");
+    }
+    YouTubeChatClient legacy("youtube.com/user/streams", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [](std::string, bool) {});
+    legacy.ResolveLiveVideoId(http);
+    Check(Fixture::liveUrl == "https://youtube.com/user/streams/live", "preserve a channel named after a tab");
+    for (auto input : {"https://www.twitch.tv/popout/NAME/chat?popout=", "dashboard.twitch.tv/u/Name/stream-manager",
+                       "https://twitch.tv/u/NAME", "twitch.tv/Name/videos"})
+        Check(TwitchLogin(input) == "name", "Twitch pop-out or dashboard resolves the channel");
+    for (auto input : {"kick.com/popout/NAME/chat", "https://kick.com/u/Name/studio", "dashboard.kick.com/u/Name"}) {
+        KickChatClient channel(input, [](ChatMessage) {}, [](std::string, bool) {});
+        Check(channel._channel == "name", "Kick pop-out or dashboard resolves the channel");
+    }
+    std::string scheduledStatus;
+    YouTubeChatClient scheduled("scheduled99", std::make_shared<RecentIds>(20), [](ChatMessage) {}, [&](std::string status, bool) {
+        scheduledStatus = status;
+        scheduled.RequestStop();
+    });
+    scheduled.Run();
+    Check(scheduledStatus == "YouTube: live chat unavailable - retrying in 5s", "failed handle probe keeps scheduled video retry");
     KickChatClient slug("www.kick.com/Name?x", [](ChatMessage) {}, [](std::string, bool) {});
     Check(slug._channel == "name", "Kick profile without scheme");
     for (std::string input : {"gamerdude99", "AAAAAAAAAAA", "https://youtu.be/gamerdude99"}) {
@@ -250,9 +320,10 @@ void OtherPlatforms() {
     early.Run();
     Fixture::earlyClose = false;
     Check(closes.size() == 2 && closes.back().ends_with("in 4s"), "Kick backs off on clean closes before subscribing");
-    for (bool recover : {true, false}) {
+    for (int failure : {503, -1, -2, 200}) {
+        bool recover = failure != 200;
         Fixture::chatPages = 0;
-        Fixture::pollStatuses = {503, 429, recover ? 0 : 200};
+        Fixture::pollStatuses = {failure, 429, recover ? 0 : 200};
         int connected = 0, problems = 0;
         YouTubeChatClient retry("AAAAAAAAAAA", std::make_shared<RecentIds>(20), [&](ChatMessage) { retry.RequestStop(); },
             [&](std::string status, bool) {
@@ -292,6 +363,14 @@ void OtherPlatforms() {
     auto paid = youtube.Poll(http);
     Check(paid.messages.size() == 1 && Requests::ParseBsr(paid.messages[0].text).key == "1a2b" &&
               paid.messages[0].segments.size() == 2 && paid.messages[0].segments.front().text == "* $5.00 ", "Super Chat command and displayed amount");
+    SetFilters({}, {}, true);
+    Check(CheckFilters(paid.messages.front()) == FilterResult::Show, "paid YouTube commands remain visible");
+    auto ordinary = paid.messages.front();
+    ordinary.isHighlighted = false;
+    Check(CheckFilters(ordinary) == FilterResult::Hide, "ordinary commands are still hidden");
+    SetFilters({}, {{"bsr"}, false}, true);
+    Check(CheckFilters(paid.messages.front()) == FilterResult::Block, "paid commands still respect the blocklist");
+    SetFilters({}, {}, false);
     // A new session's first poll replays chat sent before the client started; only newer lines show.
     Fixture::youTubeBody = R"({"continuationContents":{"liveChatContinuation":{"continuations":[{"invalidationContinuationData":{"continuation":"next","timeoutMs":1000}}],"actions":[)"
                            R"({"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"old","timestampUsec":"1000","authorName":{"simpleText":"Bob"},"message":{"runs":[{"text":"before"}]}}}}},)"
@@ -661,6 +740,12 @@ void ChatFilters() {
               ContainsPhrase("hi😀😀", "😀") && ContainsPhrase("buy   followers", "buy followers") &&
               !ContainsPhrase("猫spam", "spam") && !ContainsPhrase("spam٣", "spam") &&
               ContainsPhrase("spam\xff", "spam"), "Unicode boundaries, spaces and malformed UTF-8");
+    Check(NormalizeFilterEntry(" @ ", true).empty() && NormalizeFilterEntry("@\u200b", true).empty(), "reject a lone @ word");
+    Check(!ContainsPhrase("cafe\u0301", "cafe") && !ContainsPhrase("ma\u0300", "ma") &&
+              ContainsPhrase("cafe\u0301 time", "cafe\u0301") && !ContainsPhrase("cafe\u0301s", "cafe\u0301") &&
+              !ContainsPhrase("a\u093e", "a") && !ContainsPhrase("a\u20dd", "a"), "combining marks remain attached to words");
+    Check(!ContainsPhrase("🇦🇺🇸🇪", "🇺🇸") && ContainsPhrase("🇦🇺🇺🇸🇸🇪", "🇺🇸") && ContainsPhrase("🇺🇸🇺🇸", "🇺🇸") &&
+              !ContainsPhrase("🇺🇸", "🇺") && !ContainsPhrase("🇺🇸", "🇸"), "regional indicators match on flag boundaries");
     Check(NormalizeFilterEntry(" @Everyone ", true) == "@everyone" && !ContainsPhrase("hi everyone", "@everyone") &&
               ContainsPhrase("hi @everyone", "@everyone"), "a word keeps its leading @");
     SetFilters({{"éva"}, false}, {}, false);
@@ -763,7 +848,9 @@ int main(int argc, char** argv) {
         std::cout << "PASS real GIF: " << animation.width << 'x' << animation.height << ", " << animation.frames.size() << " sampled frames, " << animation.Bytes() << " bytes\n";
         return 0;
     }
+    StandaloneStreamChat::GetConfig().showViewerCounts = false;
     EmoteInputBounds(); RequestPermissions(); RequestLimits(); ChatFilters(); StatusLines(); RichTextEscape(); Watchdog(); UpdateNotice();
     Moderation(); EarlyTwitchClose(); OtherPlatforms(); Resources(); GifAndReferences(); Backpressure(); OversizedImages();
+    ConfigFiles();
     std::cout << "All chat native tests passed; external network traffic: none.\n";
 }

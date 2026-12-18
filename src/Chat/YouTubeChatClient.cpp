@@ -84,6 +84,24 @@ namespace StandaloneStreamChat::Chat {
                 channel = channel.substr(0, channel.find_first_of("?#"));
                 while (!channel.empty() && channel.back() == '/')
                     channel.pop_back();
+                // Only remove tabs after a complete channel path. For example,
+                // /user/streams names a channel while /@name/streams is a tab.
+                auto start = channel.find('/', 8);  // after https://
+                auto last = channel.rfind('/');
+                if (start < last) {
+                    std::string_view path(channel);
+                    auto parent = path.substr(start + 1, last - start - 1);
+                    auto tab = path.substr(last + 1);
+                    if (parent != "channel" && parent != "user" && parent != "c") {
+                        for (std::string_view name : {"featured", "streams", "videos", "shorts", "playlists", "community", "posts",
+                                                      "channels", "about", "store", "podcasts", "releases", "search", "courses"}) {
+                            if (tab == name) {
+                                channel.resize(last);
+                                break;
+                            }
+                        }
+                    }
+                }
                 if (!channel.ends_with("/live"))
                     channel += "/live";
                 return channel;
@@ -307,12 +325,19 @@ namespace StandaloneStreamChat::Chat {
                 bool ready = Bootstrap(http, videoId);
                 // A bare handle can look exactly like a video ID. Keep explicit links pinned.
                 if (!ready && !fixedVideo.empty() && LooksLikeVideoId(_channel) && !_stopping) {
-                    auto live = ResolveLiveVideoId(http);
-                    if (!live.empty() && live != videoId && Bootstrap(http, live)) {
-                        fixedVideo.clear();
-                        _mentionName = _channel;
-                        videoId = std::move(live);
-                        ready = true;
+                    try {
+                        auto live = ResolveLiveVideoId(http);
+                        if (!live.empty() && live != videoId && Bootstrap(http, live)) {
+                            fixedVideo.clear();
+                            _mentionName = _channel;
+                            videoId = std::move(live);
+                            ready = true;
+                        }
+                    } catch (std::runtime_error const& ex) {
+                        // A scheduled video usually has no matching handle. Keep its chat retry schedule.
+                        DEBUG("YouTube: handle fallback failed: {}", ex.what());
+                        if (_stopping)
+                            break;
                     }
                 }
                 if (!ready) {
@@ -518,7 +543,16 @@ namespace StandaloneStreamChat::Chat {
         auto url = "https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=" + Net::UrlEncode(_apiKey) + "&prettyPrint=false";
         auto body = fmt::format(R"({{"context":{{"client":{{"clientName":"WEB","clientVersion":{},"hl":"en","gl":"US"}}}},"continuation":{}}})",
                                 Json::Quote(_clientVersion), Json::Quote(_continuation));
-        auto response = http.PostJson(url, body, PageHeaders());
+        Net::HttpClient::Response response;
+        try {
+            response = http.PostJson(url, body, PageHeaders());
+        } catch (std::runtime_error const& ex) {
+            if (_stopping)
+                throw;
+            DEBUG("YouTube: poll transport error: {}", ex.what());
+            result.retryable = true;
+            return result;
+        }
         if (!response.Ok()) {
             DEBUG("YouTube: poll HTTP {}", response.status);
             result.retryable = response.status == 429 || (response.status >= 500 && response.status < 600);
@@ -527,7 +561,7 @@ namespace StandaloneStreamChat::Chat {
 
         rapidjson::Document doc;
         doc.Parse(response.body.c_str(), response.body.size());
-        if (doc.HasParseError()) {
+        if (doc.HasParseError() || (doc.IsObject() && doc.MemberCount() == 0)) {
             result.retryable = true;
             return result;
         }

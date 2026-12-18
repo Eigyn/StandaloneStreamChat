@@ -37,7 +37,9 @@ namespace StandaloneStreamChat::Chat {
             StartPlatform(platform);
 
         auto const& config = GetConfig();
-        if (config.twitchChannel.empty() && config.youTubeChannel.empty() && config.kickChannel.empty())
+        if (config.filterSettingsInvalid)
+            AddSystemMessage(FilterSettingsWarning, true, "#FFD24A");
+        else if (config.twitchChannel.empty() && config.youTubeChannel.empty() && config.kickChannel.empty())
             AddSystemMessage("Set a Twitch, YouTube or Kick channel in Mods > StandaloneStreamChat, then turn it on.");
     }
 

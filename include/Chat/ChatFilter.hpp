@@ -22,11 +22,11 @@ namespace StandaloneStreamChat::Chat {
     };
 
     /// "  @Spam Bot " -> "spam bot": trimmed, lowercased, a leading '@' dropped.
-    /// Word entries keep their leading '@'.
+    /// Word entries keep their leading '@' but cannot consist of it alone.
     std::string NormalizeFilterEntry(std::string_view text, bool word = false);
 
-    /// Whether `text` holds `phrase` (lowercase) with no letter or digit
-    /// touching either end, ignoring case: "ass" isn't found in "class".
+    /// Case-insensitive phrase matching. Letters, digits and combining marks
+    /// form words, and pairs of regional indicators stay together.
     bool ContainsPhrase(std::string_view text, std::string_view phrase);
 
     void SetFilters(FilterList users, FilterList words, bool hideCommands);

@@ -1,4 +1,5 @@
 #include "Chat/ChatFilter.hpp"
+#include "Chat/UnicodeMarks.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -33,7 +34,7 @@ namespace StandaloneStreamChat::Chat {
 
         bool IsWordChar(char32_t c) {
             auto locale = TextLocale();
-            return locale ? iswalnum_l(c, locale) : iswalnum(c);
+            return (locale ? iswalnum_l(c, locale) : iswalnum(c)) || IsCombiningMark(c);
         }
 
         // Unicode Default_Ignorable_Code_Point, applied only to the comparison text.
@@ -78,6 +79,18 @@ namespace StandaloneStreamChat::Chat {
             return result;
         }
 
+        // Regional indicators pair from the start of each run. A match may
+        // touch the next flag but cannot start or end halfway through a pair.
+        bool InsideFlag(std::u32string_view text, size_t boundary) {
+            auto regional = [](char32_t c) { return c >= 0x1f1e6 && c <= 0x1f1ff; };
+            if (boundary == 0 || boundary == text.size() || !regional(text[boundary]))
+                return false;
+            size_t start = boundary;
+            while (start > 0 && regional(text[start - 1]))
+                --start;
+            return (boundary - start) % 2 != 0;
+        }
+
         bool Matches(std::u32string_view text, std::u32string_view phrase) {
             if (phrase.empty())
                 return false;
@@ -85,7 +98,7 @@ namespace StandaloneStreamChat::Chat {
                 auto end = at + phrase.size();
                 bool startFree = at == 0 || !IsWordChar(phrase.front()) || !IsWordChar(text[at - 1]);
                 bool endFree = end == text.size() || !IsWordChar(phrase.back()) || !IsWordChar(text[end]);
-                if (startFree && endFree)
+                if (startFree && endFree && !InsideFlag(text, at) && !InsideFlag(text, end))
                     return true;
             }
             return false;
@@ -96,7 +109,10 @@ namespace StandaloneStreamChat::Chat {
 
     std::string NormalizeFilterEntry(std::string_view text, bool word) {
         text = Trim(text);
-        return Lower(word ? text : WithoutAt(text));
+        auto entry = Lower(word ? text : WithoutAt(text));
+        if (word && Trim(entry) == "@")
+            return {};
+        return entry;
     }
 
     bool ContainsPhrase(std::string_view text, std::string_view phrase) {
@@ -128,7 +144,9 @@ namespace StandaloneStreamChat::Chat {
             return FilterResult::Block;
         if ((users.allow && !users.entries.empty() && !userListed) || (words.allow && !words.entries.empty() && !wordListed))
             return FilterResult::Hide;
-        if (hideCommands && !message.isNotice && Trim(message.text).starts_with('!'))
+        // A Super Chat's amount is in the display runs, outside the command text.
+        bool superChat = message.platform == ChatPlatform::YouTube && message.isHighlighted;
+        if (hideCommands && !message.isNotice && !superChat && Trim(message.text).starts_with('!'))
             return FilterResult::Hide;
         return FilterResult::Show;
     }

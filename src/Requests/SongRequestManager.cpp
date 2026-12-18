@@ -415,8 +415,16 @@ namespace StandaloneStreamChat::Requests {
 
         // Keep the physical list bounded as well. At least one row is inactive
         // here because the live count is below capacity.
-        if (_queue.size() >= QueueCapacity)
-            _queue.erase(std::find_if_not(_queue.begin(), _queue.end(), live));
+        if (_queue.size() >= QueueCapacity) {
+            // Expiring misses go first. Leave retryable downloads until last.
+            for (auto status : {RequestStatus::NotFound, RequestStatus::Unplayable, RequestStatus::Failed}) {
+                auto oldest = std::find_if(_queue.begin(), _queue.end(), [status](Entry const& e) { return e.request.status == status; });
+                if (oldest != _queue.end()) {
+                    _queue.erase(oldest);
+                    break;
+                }
+            }
+        }
 
         Entry entry;
         entry.request.id = ++_nextId;
@@ -435,7 +443,7 @@ namespace StandaloneStreamChat::Requests {
         _added = true;
         ChangedLocked(true);
         INFO("Song request queued (#{}): {} by {}", _queue.size(), key, message.author);
-        NoticeLocked(fmt::format("Request added (#{}): {}", _queue.size(), key), "added:" + user);
+        NoticeLocked(fmt::format("Request added (#{}): {}", _queue.size(), key), trusted ? "" : "added:" + user);
         return Enqueue::Ok;
     }
 
