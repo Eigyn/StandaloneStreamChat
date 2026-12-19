@@ -147,7 +147,7 @@ namespace StandaloneStreamChat::Chat {
         // A Super Chat's amount is in the display runs, outside the command text.
         bool superChat = message.platform == ChatPlatform::YouTube && message.isHighlighted;
         if (hideCommands && !message.isNotice && !superChat && Trim(message.text).starts_with('!'))
-            return FilterResult::Hide;
+            return FilterResult::HideCommand;
         return FilterResult::Show;
     }
 }

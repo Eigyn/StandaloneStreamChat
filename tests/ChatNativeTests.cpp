@@ -1,6 +1,7 @@
 // Runs the production clients/loaders/decoder with an in-memory transport.
 // No messages or HTTP requests leave this executable.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -28,7 +29,9 @@
 #include "Chat/YouTubeChatClient.hpp"
 #include "Chat/KickChatClient.hpp"
 #include "Chat/ThirdPartyEmotes.hpp"
+#include "Chat/ChatManager.hpp"
 #undef private
+#include "Speech/Speech.hpp"
 #include "Chat/MessageHistory.hpp"
 #include "Chat/MessageMetadata.hpp"
 #include "UI/EmoteReferences.hpp"
@@ -62,6 +65,8 @@ std::deque<int> pollStatuses;
 int chatPages = 0;
 std::string youTubeBody;  // replaces the default YouTube poll reply when set
 std::atomic<int> ffzStatus{200}, httpCalls{0}, channelCalls{0};
+std::vector<Chat::ChatMessage> spoken;  // what ChatManager handed to speech
+int retiredGeneration = 0;
 void Check(bool condition, char const* reason) {
     if (!condition) { std::cerr << "FAIL: " << reason << '\n'; std::exit(1); }
 }
@@ -77,6 +82,10 @@ char root[] = "/data/local/tmp/ssc-config-XXXXXX";
 char root[] = "/tmp/ssc-config-XXXXXX";
 #endif
 std::filesystem::path get_external_dir() { return root; }
+}
+namespace StandaloneStreamChat::Speech {
+void OnChat(Chat::ChatMessage const& message, int) { Fixture::spoken.push_back(message); }
+void PlatformRetired(Chat::ChatPlatform, int generation) { Fixture::retiredGeneration = generation; }
 }
 namespace StandaloneStreamChat::Net {
 TlsConnection::TlsConnection(std::atomic<bool> const& stopping) : _stopping(stopping) {}
@@ -385,6 +394,41 @@ void ConfigFiles() {
         Check(config.filterSettingsInvalid && !config.enableTwitch && !config.enableYouTube && !config.enableKick,
               "malformed filters disable all channels and flag the startup warning");
     }
+    // A saved "Speech" object with every key away from its default.
+    std::ofstream(path) << R"({"TwitchChannel":"kept","Speech":{"enabled":true,"voice":2,"volume":0.5,"duckMusicPercent":25,"rate":0.75,)"
+                           R"("speakName":false,"speakPlatform":true,"prefixOnly":true,"userCooldownSeconds":30,"maxChars":80,)"
+                           R"("pauseWithGame":true,"betweenSongsOnly":true,"protectiveMode":false,)"
+                           R"("panelX":1.5,"panelY":2.5,"panelZ":3.5,"panelPitch":10.5,"panelYaw":-20.5}})";
+    auto loaded = [] {
+        auto const& s = GetConfig().speech;
+        return s.enabled && s.showBar && s.voice == 2 && s.volume == 0.5f && s.duckMusicPercent == 25 && s.rate == 0.75f && !s.speakName &&
+               s.speakPlatform && s.prefixOnly && s.userCooldownSeconds == 30 && s.maxChars == 80 && s.pauseWithGame &&
+               s.betweenSongsOnly && !s.protectiveMode && s.panelPose.x == 1.5f && s.panelPose.y == 2.5f && s.panelPose.z == 3.5f &&
+               s.panelPose.pitch == 10.5f && s.panelPose.yaw == -20.5f && GetConfig().twitchChannel == "kept";
+    };
+    GetConfig().speech = {};
+    LoadConfig();
+    Check(loaded(), "saved speech settings load unchanged");
+    SaveConfig();
+    GetConfig().speech = {};
+    GetConfig().twitchChannel.clear();
+    LoadConfig();
+    Check(loaded(), "speech settings survive a restart beside the others");
+    GetConfig().speech.showBar = false;
+    SaveConfig();
+    GetConfig().speech = {};
+    LoadConfig();
+    Check(GetConfig().speech.enabled && !GetConfig().speech.showBar, "a hidden speech bar stays hidden after a restart");
+    std::ofstream(path) << R"({"Speech":{"enabled":"true","voice":9,"volume":"loud","rate":99,"maxChars":1.5}})";
+    GetConfig().speech = {};
+    LoadConfig();
+    auto const& speech = GetConfig().speech;
+    Check(!speech.enabled && speech.voice == 2 && speech.volume == 1.0f && speech.rate == 2.0f && speech.maxChars == 160,
+          "wrong types fall back to defaults and out-of-range values clamp");
+    std::ofstream(path) << R"({"Speech":[true]})";
+    GetConfig().speech = {};
+    LoadConfig();
+    Check(!GetConfig().speech.enabled, "a Speech value that isn't an object leaves TTS off");
     fs::remove(path);
     fs::create_directory(path);
     LoadConfig();
@@ -491,7 +535,7 @@ void OtherPlatforms() {
     Check(CheckFilters(paid.messages.front()) == FilterResult::Show, "paid YouTube commands remain visible");
     auto ordinary = paid.messages.front();
     ordinary.isHighlighted = false;
-    Check(CheckFilters(ordinary) == FilterResult::Hide, "ordinary commands are still hidden");
+    Check(CheckFilters(ordinary) == FilterResult::HideCommand, "ordinary commands are still hidden");
     SetFilters({}, {{"bsr"}, false}, true);
     Check(CheckFilters(paid.messages.front()) == FilterResult::Block, "paid commands still respect the blocklist");
     SetFilters({}, {}, false);
@@ -891,7 +935,7 @@ void ChatFilters() {
     message.text = "what a BADWORD";
     Check(CheckFilters(message) == FilterResult::Block, "blocklisted word");
     message.text = "  !bsr 1a2b";
-    Check(CheckFilters(message) == FilterResult::Hide, "commands are hidden, not blocked");
+    Check(CheckFilters(message) == FilterResult::HideCommand, "commands are hidden, not blocked");
     message.isNotice = true;
     message.text = "!subscribed";
     Check(CheckFilters(message) == FilterResult::Show, "notices are not commands");
@@ -914,6 +958,53 @@ void ChatFilters() {
     message.text = "!bsr 1a2b";
     Check(CheckFilters(message) == FilterResult::Show, "filters off");
     std::cout << "PASS chat filters\n";
+}
+// Which messages ChatManager passes to speech, and which it withdraws.
+void SpeechRouting() {
+    using namespace Chat;
+    auto& chat = ChatManager::Instance();
+    constexpr auto slot = static_cast<size_t>(ChatPlatform::Twitch);
+    int const generation = chat._generations[slot];
+    auto send = [&](char const* author, char const* text, char const* id, ChatEvent event = ChatEvent::Message, int from = -1) {
+        ChatMessage message;
+        message.platform = ChatPlatform::Twitch;
+        message.author = author;
+        message.text = text;
+        message.messageId = id;
+        message.event = event;
+        chat.AddFromService(std::move(message), slot, from < 0 ? generation : from);
+    };
+    auto ids = [] {
+        std::string result;
+        for (auto const& message : Fixture::spoken)
+            result += (message.event == ChatEvent::Message ? "" : "-") + message.messageId + " ";
+        Fixture::spoken.clear();
+        return result;
+    };
+    SetFilters({{"troll"}, false}, {}, true);
+    send("troll", "!tts blocked", "1");
+    send("viewer", "!tts read, not shown", "2");
+    send("viewer", "hello", "3");
+    Check(ids() == "2 3 " && chat.Snapshot().size() == 1, "Blocklisted is never read; Hide Commands still reaches speech");
+    SetFilters({{"friend"}, true}, {}, true);
+    send("viewer", "!tts stranger", "4");
+    send("viewer", "hi", "5");
+    send("friend", "!tts friend", "6");
+    Check(ids() == "6 ", "off an Allowlist is not read, commands included");
+    send("viewer", "", "3", ChatEvent::RemoveMessage);
+    Check(ids() == "-3 ", "moderation reaches speech whatever the filters say");
+    SetFilters({}, {}, false);
+    send("viewer", "old connection", "7", ChatEvent::Message, generation + 1);
+    Check(ids().empty(), "a retired service is not read");
+    send("viewer", "queued", "8");
+    ids();
+    SetFilters({{"viewer"}, false}, {}, false);
+    chat.ApplyFilters();
+    Check(ids() == "-3 -8 " && chat.Snapshot().empty(), "newly filtered messages are withdrawn from speech");
+    SetFilters({}, {}, false);
+    chat.RestartPlatform(ChatPlatform::Twitch, false);
+    Check(Fixture::retiredGeneration > generation, "a reconnect retires the platform's speech");
+    std::cout << "PASS speech routing: filters, moderation, reconnects\n";
 }
 // A long outage posts one problem line, not one per retry.
 struct StatusProbe : Chat::ChatService {
@@ -973,7 +1064,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     StandaloneStreamChat::GetConfig().showViewerCounts = false;
-    EmoteInputBounds(); RequestPermissions(); RequestLimits(); ChatFilters(); StatusLines(); RichTextEscape(); Watchdog(); UpdateNotice();
+    EmoteInputBounds(); RequestPermissions(); RequestLimits(); ChatFilters(); SpeechRouting(); StatusLines(); RichTextEscape(); Watchdog(); UpdateNotice();
     Moderation(); EarlyTwitchClose(); OtherPlatforms(); Resources(); GifAndReferences(); Backpressure(); OversizedImages();
     PanelTextures();
     ConfigFiles();

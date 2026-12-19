@@ -22,7 +22,8 @@ set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # stop symbol leaking
 add_link_options(-Wl,--exclude-libs,ALL)
 
-add_compile_options(-frtti -fPIE -fPIC -fexceptions -fdeclspec -fvisibility=hidden -Wno-c23-extensions -std=c++26 -Wno-vla-cxx-extension)
+add_compile_options(-frtti -fPIE -fPIC -fexceptions -fdeclspec -fvisibility=hidden -Wno-c23-extensions
+    $<$<COMPILE_LANGUAGE:CXX>:-std=c++26> -Wno-vla-cxx-extension)
 
 add_compile_definitions(VERSION="${MOD_VERSION}")
 add_compile_definitions(MOD_ID="${MOD_ID}")
@@ -46,6 +47,12 @@ target_include_directories(${COMPILE_ID} PUBLIC ${SHARED_DIR})
 
 # The system zlib (an NDK stable library) unpacks requested map zips.
 target_link_libraries(${COMPILE_ID} PRIVATE -lz)
+
+# Compile the speech core and the three built-in Flite voices into the mod.
+add_subdirectory(tts/core tts-core)
+add_subdirectory(tts/flite tts-flite)
+target_link_libraries(${COMPILE_ID} PRIVATE bstts_core bstts_voice_cmu_us_kal16 bstts_voice_cmu_us_slt bstts_voice_cmu_us_rms -lm)
+target_link_options(${COMPILE_ID} PRIVATE -Wl,--gc-sections)
 
 # Button and icon PNGs, compiled in (see cmake/EmbedAssets.cmake).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedAssets.cmake)

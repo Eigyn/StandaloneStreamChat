@@ -13,6 +13,7 @@
 #include "UnityEngine/UI/Button.hpp"
 #include "UnityEngine/Color.hpp"
 #include "UnityEngine/MonoBehaviour.hpp"
+#include "UnityEngine/RectTransform.hpp"
 
 #include <array>
 #include <string_view>
@@ -91,6 +92,24 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, SettingsHost, UnityEngine::MonoBehav
     DECLARE_INSTANCE_METHOD(void, cancelRemove);
     DECLARE_BSML_PROPERTY(bool, hideCommands);
 
+    // TTS. The bar's quick settings show some of these as well; a change in one view shows in both.
+    DECLARE_INSTANCE_FIELD(UnityEngine::RectTransform*, ttsControls);  // around them, on those two views
+    DECLARE_BSML_PROPERTY(bool, enableTts);
+    DECLARE_BSML_PROPERTY(bool, ttsShowBar);
+    DECLARE_BSML_PROPERTY(float, ttsVolume);
+    DECLARE_BSML_PROPERTY(int, ttsDuckMusic);  // integer-only slider, percent
+    DECLARE_BSML_PROPERTY(float, ttsRate);
+    DECLARE_BSML_PROPERTY(bool, ttsSpeakName);
+    DECLARE_BSML_PROPERTY(bool, ttsSpeakPlatform);
+    DECLARE_BSML_PROPERTY(bool, ttsPrefixOnly);
+    DECLARE_BSML_PROPERTY(int, ttsCooldown);  // integer-only slider
+    DECLARE_BSML_PROPERTY(int, ttsMaxChars);  // integer-only slider
+    DECLARE_BSML_PROPERTY(bool, ttsPauseWithGame);
+    DECLARE_BSML_PROPERTY(bool, ttsBetweenSongsOnly);
+    DECLARE_BSML_PROPERTY(bool, ttsProtectiveMode);
+    DECLARE_INSTANCE_METHOD(void, testSpeech);
+    DECLARE_INSTANCE_METHOD(void, resetSpeechBar);
+
     // General
     DECLARE_BSML_PROPERTY(bool, showWindow);
     DECLARE_BSML_PROPERTY(bool, highlightMessages);
@@ -105,6 +124,10 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, SettingsHost, UnityEngine::MonoBehav
     static constexpr std::array<std::string_view, 3> WhoCanRequestNames{"Everyone", "Mods", "Broadcaster"};
     /// After parsing: fills the filter windows. Nothing on views without them.
     void SetUpFilters();
+    /// After parsing: keeps the TTS controls in step with the other view's. Nothing on views without them.
+    void SetUpSpeech();
+    /// Has the TTS controls show what the config holds now.
+    void ReceiveSpeech();
 
    private:
     void RefreshFilterWindow(bool words);

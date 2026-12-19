@@ -6,6 +6,8 @@
 #include "Chat/ChatFilter.hpp"
 #include "Chat/ChatManager.hpp"
 #include "Requests/SongRequestManager.hpp"
+#include "Speech/Speech.hpp"
+#include "Compat.hpp"
 #include "Config.hpp"
 
 #include "bsml/shared/BSML/MainThreadScheduler.hpp"
@@ -22,6 +24,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <limits>
+#include <list>
 
 DEFINE_TYPE(StandaloneStreamChat, SettingsHost);
 
@@ -119,6 +123,30 @@ namespace {
     void SetLimit(T Config::*field, V value) {
         GetConfig().*field = value;
         ScheduleSave();
+    }
+
+    // The views with TTS controls: the TTS tab and the speech bar's quick settings. Never
+    // destroyed, as the game is already going away when that would happen. A list, because
+    // beatsaber-hook 6 (1.40.8) handles cannot be assigned.
+    std::list<SafeUnityPtr<SettingsHost*>>& SpeechViews() {
+        static auto& views = *new std::list<SafeUnityPtr<SettingsHost*>>();
+        return views;
+    }
+
+    bool receivingSpeech = false;
+
+    template <typename T>
+    void SetSpeech(SettingsHost* source, T Speech::Settings::*field, T value) {
+        // A control catching up with the other view reports its value again, rounded to its steps.
+        if (receivingSpeech)
+            return;
+        GetConfig().speech.*field = value;
+        ScheduleSave();
+        Speech::ApplySettings();
+        for (auto& view : SpeechViews()) {
+            if (view && view.ptr() != source)
+                view.ptr()->ReceiveSpeech();
+        }
     }
 
     std::vector<std::string>& FilterEntries(bool words) { return words ? GetConfig().filterWords : GetConfig().filterUsers; }
@@ -378,6 +406,59 @@ namespace StandaloneStreamChat {
     }
 
     void SettingsHost::cancelRemove() { removeModal->Hide(); }
+
+    void SettingsHost::SetUpSpeech() {
+        if (!ttsControls)
+            return;
+        auto& views = SpeechViews();
+        std::erase_if(views, [](auto& view) { return !view; });  // from before a soft restart
+        views.emplace_back(this);
+    }
+
+    void SettingsHost::ReceiveSpeech() {
+        receivingSpeech = true;
+        for (auto toggle : ttsControls->GetComponentsInChildren<BSML::ToggleSetting*>(true))
+            toggle->ReceiveValue();
+        for (auto slider : ttsControls->GetComponentsInChildren<BSML::SliderSetting*>(true)) {
+            slider->ReceiveValue();
+            // A slider ignores a move back to the last value set on it, which is now out of date.
+            slider->lastValue = -std::numeric_limits<float>::infinity();
+        }
+        receivingSpeech = false;
+    }
+
+    bool SettingsHost::get_enableTts() { return GetConfig().speech.enabled; }
+    void SettingsHost::set_enableTts(bool value) {
+        GetConfig().speech.enabled = value;
+        SaveConfig();
+        Speech::SetEnabled(value);
+    }
+    bool SettingsHost::get_ttsShowBar() { return GetConfig().speech.showBar; }
+    void SettingsHost::set_ttsShowBar(bool value) { SetSpeech(this, &Speech::Settings::showBar, value); }
+    float SettingsHost::get_ttsVolume() { return GetConfig().speech.volume; }
+    void SettingsHost::set_ttsVolume(float value) { SetSpeech(this, &Speech::Settings::volume, value); }
+    int SettingsHost::get_ttsDuckMusic() { return GetConfig().speech.duckMusicPercent; }
+    void SettingsHost::set_ttsDuckMusic(int value) { SetSpeech(this, &Speech::Settings::duckMusicPercent, value); }
+    float SettingsHost::get_ttsRate() { return GetConfig().speech.rate; }
+    void SettingsHost::set_ttsRate(float value) { SetSpeech(this, &Speech::Settings::rate, value); }
+    bool SettingsHost::get_ttsSpeakName() { return GetConfig().speech.speakName; }
+    void SettingsHost::set_ttsSpeakName(bool value) { SetSpeech(this, &Speech::Settings::speakName, value); }
+    bool SettingsHost::get_ttsSpeakPlatform() { return GetConfig().speech.speakPlatform; }
+    void SettingsHost::set_ttsSpeakPlatform(bool value) { SetSpeech(this, &Speech::Settings::speakPlatform, value); }
+    bool SettingsHost::get_ttsPrefixOnly() { return GetConfig().speech.prefixOnly; }
+    void SettingsHost::set_ttsPrefixOnly(bool value) { SetSpeech(this, &Speech::Settings::prefixOnly, value); }
+    int SettingsHost::get_ttsCooldown() { return GetConfig().speech.userCooldownSeconds; }
+    void SettingsHost::set_ttsCooldown(int value) { SetSpeech(this, &Speech::Settings::userCooldownSeconds, value); }
+    int SettingsHost::get_ttsMaxChars() { return GetConfig().speech.maxChars; }
+    void SettingsHost::set_ttsMaxChars(int value) { SetSpeech(this, &Speech::Settings::maxChars, value); }
+    bool SettingsHost::get_ttsPauseWithGame() { return GetConfig().speech.pauseWithGame; }
+    void SettingsHost::set_ttsPauseWithGame(bool value) { SetSpeech(this, &Speech::Settings::pauseWithGame, value); }
+    bool SettingsHost::get_ttsBetweenSongsOnly() { return GetConfig().speech.betweenSongsOnly; }
+    void SettingsHost::set_ttsBetweenSongsOnly(bool value) { SetSpeech(this, &Speech::Settings::betweenSongsOnly, value); }
+    bool SettingsHost::get_ttsProtectiveMode() { return GetConfig().speech.protectiveMode; }
+    void SettingsHost::set_ttsProtectiveMode(bool value) { SetSpeech(this, &Speech::Settings::protectiveMode, value); }
+    void SettingsHost::testSpeech() { Speech::TestSpeech(); }
+    void SettingsHost::resetSpeechBar() { Speech::ResetBarPosition(); }
 
     bool SettingsHost::get_showWindow() { return GetConfig().showPanel; }
     void SettingsHost::set_showWindow(bool value) { SetAppearance(&Config::showPanel, value); }

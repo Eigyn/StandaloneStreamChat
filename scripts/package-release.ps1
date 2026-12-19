@@ -29,7 +29,7 @@ $noticeFiles = @(
 )
 foreach ($required in @(
     'LICENSE.QuestChatPlexSDK-BS', 'LICENSE.And64InlineHook', 'LICENSE.OpenSSL',
-    'LICENSE.libcurl', 'LICENSE.RapidJSON', 'LICENSE.fmt', 'LICENSE.utfcpp',
+    'LICENSE.libcurl', 'LICENSE.RapidJSON', 'LICENSE.fmt', 'LICENSE.utfcpp', 'LICENSE.Flite',
     'NOTICE.Quest-BSML', 'NOTICE.MetaCoreBS', 'UPSTREAM-SOURCES.json'
 )) {
     if ($required -notin $noticeFiles.Name) {

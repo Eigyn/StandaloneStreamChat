@@ -54,6 +54,9 @@ represented as resolved licensing.
 - And64InlineHook, compiled into the 1.40.8 build only: MIT;
   Copyright (c) 2018 Rprop (r_prop@outlook.com).
   See LICENSE.And64InlineHook, extracted from the compiled source's notice.
+- Flite (festvox/flite at 6c9f20dc), its US English front end and the
+  cmu_us_kal16, cmu_us_slt and cmu_us_rms voices: BSD-style licenses,
+  Copyright Carnegie Mellon University and others. See LICENSE.Flite.
 
 This product includes software developed by the OpenSSL Project for use in
 the OpenSSL Toolkit (http://www.openssl.org/).

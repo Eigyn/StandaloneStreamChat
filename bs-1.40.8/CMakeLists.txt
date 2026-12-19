@@ -61,6 +61,12 @@ target_include_directories(${COMPILE_ID} PUBLIC ${SHARED_DIR})
 # inline hooker logs through liblog.
 target_link_libraries(${COMPILE_ID} PRIVATE -lz -llog)
 
+# Compile the speech core and the three built-in Flite voices into the mod.
+add_subdirectory("${PROJECT_ROOT}/tts/core" tts-core)
+add_subdirectory("${PROJECT_ROOT}/tts/flite" tts-flite)
+target_link_libraries(${COMPILE_ID} PRIVATE bstts_core bstts_voice_cmu_us_kal16 bstts_voice_cmu_us_slt bstts_voice_cmu_us_rms -lm)
+target_link_options(${COMPILE_ID} PRIVATE -Wl,--gc-sections)
+
 # Button and icon PNGs, compiled in (see ../cmake/EmbedAssets.cmake).
 include(${PROJECT_ROOT}/cmake/EmbedAssets.cmake)
 embed_assets(${COMPILE_ID} ${PROJECT_ROOT}/assets)

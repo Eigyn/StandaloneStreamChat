@@ -98,7 +98,7 @@ namespace {
 }
 
 namespace StandaloneStreamChat::UI {
-    void BuildSettingsView(HMUI::ViewController* view, std::string_view bsml) {
+    void BuildSettingsView(UnityEngine::Component* view, std::string_view bsml) {
         // The host is a component on the view, so it lives exactly as long as the controls bound to it.
         auto host = view->get_gameObject()->AddComponent<SettingsHost*>();
         host->whoCanRequestOptions = ListW<System::Object*>::New();
@@ -106,6 +106,7 @@ namespace StandaloneStreamChat::UI {
             host->whoCanRequestOptions.push_back(static_cast<System::Object*>(StringW(name).convert()));
         BSML::parse_and_construct(bsml, view->get_transform(), host);
         host->SetUpFilters();
+        host->SetUpSpeech();
         for (auto setting : view->GetComponentsInChildren<BSML::StringSetting*>(true))
             FormatChannelInput(setting);
         for (auto setting : view->GetComponentsInChildren<BSML::ColorSetting*>(true))

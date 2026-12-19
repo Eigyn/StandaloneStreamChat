@@ -23,6 +23,10 @@ New-Item -ItemType Directory -Path (Join-Path $outputRoot 'shim/scotland2/shared
 [System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/Chat/Json.hpp'), $json.Replace('#include "Compat.hpp"', $headers), $utf8)
 $logging = '#pragma once' + [Environment]::NewLine + '#include "fmt/format.h"' + [Environment]::NewLine + '#define INFO(...) ((void)0)' + [Environment]::NewLine + '#define DEBUG(...) ((void)0)' + [Environment]::NewLine + '#define ERROR(...) ((void)0)' + [Environment]::NewLine + '#define WARNING(...) ((void)0)'
 [System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/logging.hpp'), $logging, $utf8)
+# ChatManager.cpp only hands requests and moderation to the request queue, which needs the game.
+New-Item -ItemType Directory -Path (Join-Path $outputRoot 'shim/Requests') -Force | Out-Null
+$requests = '#pragma once' + [Environment]::NewLine + '#include "Chat/ChatMessage.hpp"' + [Environment]::NewLine + 'namespace StandaloneStreamChat::Requests { struct SongRequestManager { static SongRequestManager& Instance() { static SongRequestManager instance; return instance; } void OnChatMessage(Chat::ChatMessage const&) {} void OnModeration(Chat::ChatMessage const&) {} }; }'
+[System.IO.File]::WriteAllText((Join-Path $outputRoot 'shim/Requests/SongRequestManager.hpp'), $requests, $utf8)
 # The build passes VERSION on the command line; BeatSaver.cpp's User-Agent needs one.
 $versionShim = Join-Path $outputRoot 'shim/version.hpp'
 [System.IO.File]::WriteAllText($versionShim, '#define VERSION "native-test"' + [Environment]::NewLine + '#define MOD_ID "StandaloneStreamChatTest"', $utf8)
@@ -47,7 +51,7 @@ function Invoke-Compiler {
     & wsl.exe -d Ubuntu --exec clang++ @pcFlags @($args | ForEach-Object { ConvertTo-WslPath $_ })
 }
 $units = @((Join-Path $PSScriptRoot 'ChatNativeTests.cpp'))
-foreach ($file in @('Config.cpp','Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp','UI/PanelTexture.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
+foreach ($file in @('Config.cpp','Chat/TwitchIrcClient.cpp','Chat/IrcMessage.cpp','Chat/ChatService.cpp','Chat/ThirdPartyEmotes.cpp','Chat/YouTubeChatClient.cpp','Chat/KickChatClient.cpp','Chat/ChatFilter.cpp','Chat/ChatManager.cpp','Requests/BsrCommand.cpp','Requests/BeatSaver.cpp','UI/GifDecoder.cpp','UI/PanelTexture.cpp')) { $units += Join-Path $qmodRoot ('src/' + $file) }
 $objects = @()
 $compileLog = Join-Path $outputRoot 'compile.log'
 Set-Content -LiteralPath $compileLog -Value ''

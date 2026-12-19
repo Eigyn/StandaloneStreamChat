@@ -10,8 +10,9 @@
 namespace StandaloneStreamChat::Chat {
     enum class FilterResult {
         Show,
-        Hide,   // kept out of the feed, but requests still see it
-        Block,  // on a Blocklist: dropped, requests included
+        HideCommand,  // by Hide Commands alone: out of the feed; requests and speech still see it
+        Hide,         // off an Allowlist: out of the feed and not read aloud; requests still see it
+        Block,        // on a Blocklist: dropped, requests and speech included
     };
 
     /// A Blocklist hides what's on it; an Allowlist shows only what's on it,

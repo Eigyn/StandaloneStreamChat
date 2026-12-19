@@ -67,6 +67,13 @@
       "license": null,
       "source": "https://github.com/Metalit/MetaCoreBS",
       "sourceBlob": "e778aeaa1fb286b4035590cc011f61f9ce3ff8e5"
+    },
+    {
+      "file": "LICENSE.Flite",
+      "status": "verified",
+      "license": "BSD-style (Carnegie Mellon University and others)",
+      "source": "https://github.com/festvox/flite/blob/6c9f20dc915b17f5619340069889db0aa007fcdc/COPYING",
+      "upstreamBlob": "4e1fe1267ce76702828fe4a6112b146df9e66a70"
     }
   ]
 }

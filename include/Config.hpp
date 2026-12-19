@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Speech/SettingsData.hpp"
+
 #include <atomic>
 #include <filesystem>
 #include <string>
@@ -123,6 +125,9 @@ namespace StandaloneStreamChat {
         bool filterWordsAllow = false;
         bool hideCommands = false;
         bool filterSettingsInvalid = false;  // startup warning only, never saved  // keep "!" messages out of the feed
+
+        // Text to speech, saved as the "Speech" object. Main thread only.
+        Speech::Settings speech;
     };
 
     inline constexpr char FilterSettingsWarning[] = "Unreadable filter mode or list. Check Filters before re-enabling chat channels.";

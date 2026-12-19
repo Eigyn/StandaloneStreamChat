@@ -2,6 +2,7 @@
 #include "Config.hpp"
 #include "Chat/ChatManager.hpp"
 #include "Requests/SongRequestManager.hpp"
+#include "Speech/Speech.hpp"
 #include "UI/ChatPanel.hpp"
 #include "UI/SettingsFlowCoordinator.hpp"
 #include "UI/TextureLibrary.hpp"
@@ -35,6 +36,7 @@ namespace {
             // BSML is unloaded after us and would crash freeing a callback that is gone.
             BSML::Events::onGameDidRestart -= &OnGameRestart;
             chat.Stop();
+            StandaloneStreamChat::Speech::Shutdown();  // after chat, so nothing more is queued
             requests.Stop();
         }
     };
@@ -66,6 +68,7 @@ MAKE_HOOK_MATCH(MainMenuViewController_DidActivate, &GlobalNamespace::MainMenuVi
         StandaloneStreamChat::Updates::CheckForUpdate();
     }
     StandaloneStreamChat::Requests::SongRequestManager::Instance().MenuActivated();
+    StandaloneStreamChat::Speech::MainMenuActivated();
 }
 
 // Called very early by scotland2, before il2cpp is usable.
@@ -87,6 +90,7 @@ MOD_EXPORT_FUNC void late_load() noexcept {
     // A named logger: beatsaber-hook 6 (1.40.8) takes it by non-const reference.
     static auto hookLogger = Paper::ConstLoggerContext(MOD_ID);
     INSTALL_HOOK(hookLogger, MainMenuViewController_DidActivate);
+    StandaloneStreamChat::Speech::Init();
 
     // Connect right away, so chat is live by the time the menu shows.
     auto& requests = StandaloneStreamChat::Requests::SongRequestManager::Instance();

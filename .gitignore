@@ -64,6 +64,22 @@
 !/tests/*.h
 !/tests/*.ps1
 
+# In-tree speech core, Flite build definitions, and speech tests.
+!/tts/
+!/tts/core/
+!/tts/core/CMakeLists.txt
+!/tts/core/include/
+!/tts/core/include/bstts/
+!/tts/core/include/bstts/*.hpp
+!/tts/core/src/
+!/tts/core/src/*.cpp
+!/tts/flite/
+!/tts/flite/CMakeLists.txt
+!/tts/tests/
+!/tts/tests/CMakeLists.txt
+!/tts/tests/*.cpp
+!/tts/tests/*.hpp
+
 # Keep generated output ignored even if it appears in an allowed directory.
 [Bb]uild/
 [Ee]xtern/

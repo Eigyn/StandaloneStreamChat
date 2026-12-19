@@ -7,6 +7,7 @@
 #include "Chat/YouTubeChatClient.hpp"
 #include "Requests/BsrCommand.hpp"
 #include "Requests/SongRequestManager.hpp"
+#include "Speech/Speech.hpp"
 #include "Config.hpp"
 #include "logging.hpp"
 
@@ -124,13 +125,15 @@ namespace StandaloneStreamChat::Chat {
 
     void ChatManager::RetirePlatform(ChatPlatform platform) {
         auto slot = SlotOf(platform);
+        int retired;
         {
             // Anything the old service still delivers is dropped from here on.
             std::lock_guard dispatch(_requestDispatchLock);
             std::lock_guard lock(_lock);
-            ++_generations[slot];
+            retired = ++_generations[slot];
             _channelIds[slot].clear();
         }
+        Speech::PlatformRetired(platform, retired);
         auto service = std::move(_services[slot]);
         if (!service)
             return;
@@ -178,6 +181,10 @@ namespace StandaloneStreamChat::Chat {
                 _channelIds[slot] = message.channelId;
                 return;
             }
+            // Under the lock, so nothing from a retired service is spoken. Hide Commands
+            // keeps "!tts" out of the feed, not out of speech; moderation is always Show.
+            if (filter != FilterResult::Hide)
+                Speech::OnChat(message, generation);
             if (moderation) {
                 auto before = _messages.size();
                 if (ApplyModeration(_messages, message)) {
@@ -210,6 +217,19 @@ namespace StandaloneStreamChat::Chat {
 
     void ChatManager::ApplyFilters() {
         std::lock_guard lock(_lock);
+        // A newly filtered message may still be waiting to be read, or being read.
+        // shortcut: only reaches what's in the feed, so a queued "!tts" that Hide Commands
+        // kept out is still read (it expires within 15 s).
+        for (auto const& message : _messages) {
+            if (message.platform == ChatPlatform::System)
+                continue;
+            auto filter = CheckFilters(message);
+            if (filter == FilterResult::Block || filter == FilterResult::Hide) {
+                ChatMessage removal = message;
+                removal.event = ChatEvent::RemoveMessage;
+                Speech::OnChat(removal, _generations[SlotOf(message.platform)]);
+            }
+        }
         auto removed = std::erase_if(_messages, [](ChatMessage const& message) {
             return message.platform != ChatPlatform::System && CheckFilters(message) != FilterResult::Show;
         });
