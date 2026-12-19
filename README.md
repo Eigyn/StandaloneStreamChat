@@ -1,34 +1,36 @@
 # StandaloneStreamChat
 
 [![License: MIT-0](https://img.shields.io/badge/license-MIT--0-blue?style=flat-square)](LICENSE)
-[![Version: 0.11.46](https://img.shields.io/badge/version-v0.11.46-brightgreen?style=flat-square)](https://github.com/Eigyn/StandaloneStreamChat/releases)
+[![Version: 1.0.0](https://img.shields.io/badge/version-v1.0.0-brightgreen?style=flat-square)](https://github.com/Eigyn/StandaloneStreamChat/releases)
 
 A free Twitch, YouTube, and Kick stream chat mod for Beat Saber on Quest, packaged as
-a `.qmod`. Currently offered for Quest versions 1.40.8 and 1.45.3
+a `.qmod`. Currently offered for Beat Saber versions 1.40.8 and 1.45.3 on Quest.
 
 StandaloneStreamChat is inspired by BeatSaberPlus and EnhancedStreamChat. See [Credits](#credits) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) for more information.
 
-> **AI NOTICE**: This mod was made with the use of AI (Claude and Codex) and was **extensively checked and tested** before being released! Because this mod was made with the use of AI, *StandaloneStreamChat is not affiliated with BSMG (Beat Saber Modding Group) or BeatMods.* If you do not mind this disclaimer, here are the features of the mod:
+> **AI NOTICE**: This mod was made with the use of AI (Claude and Codex) and was **extensively checked and tested** before being released! If you do not mind this disclaimer, here are the features of the mod:
 
 ## Features
 ![Screenshot](docs/images/stream-chat.jpg)
-*Screenshot of the mod's chat window on quest version 1.40.8. Chat is from one of sehria_k's livestreams since I wasnt streaming myself...*
+*This is a screenshot of the mod's chat window on Quest version 1.40.8. Chat is from one of sehria_k's livestreams since I wasn't streaming myself...*
 
-- Twitch, YouTube, and Kick chat with live viewer counts and platform icons.
-- Inline emotes and badges, including BTTV, FFZ, and 7TV emotes.
-- Optional animated emotes, off by default to conserve Quest memory.
-- BeatSaver song requests through `!bsr <key>`, with an accept/deny queue, map downloads, and song selection.
+### v1.0.0 is finally released, YAY! Don't forget to check the release patch notes!
 
-  *^ Note: If you have a gazillion songs downloaded (like 1000+...), it might take a little bit to load after installation due to songcore reloading your entire song library. Requested songs that are already installed will load much quicker!*
-- Request cooldowns, duplicate controls, and an optional persistent queue.
-- Message deletion updates, deleted-message markers, and mention highlights.
-- A movable, lockable panel with adjustable size, curvature, background color, opacity, and text size.
+- **Twitch, YouTube, and Kick chat** with live viewer counts and platform icons.
+- **Inline emotes and badges**, including BTTV, FFZ, and 7TV emotes.
+- **Optional animated emotes**. These are turned off by default to conserve Quest memory.
+- **BeatSaver song requests** through `!bsr <key>`, with an accept/deny queue, map downloads, and song selection. Viewers can take back their last request with `!oops` or `!wrongsong`.
 
-To connect to your chat, visit the `Connections` tab in the mod settings. Platforms can also be enabled and disabled here.
+  *^ Note: If you have a gazillion songs downloaded (like 1000+...), it might take a little bit to load after installation due to SongCore reloading your entire song library. Requested songs that are already installed will load much quicker!*
 
-## Upgrading from 0.9.x
+- **Request cooldowns, duplicate controls, and an optional persistent queue**.
+- **Message deletion updates, deleted-message markers, and mention highlights**.
+- **A movable, lockable panel** with adjustable size, curvature, background color, opacity, and text size. Includes panel textures to style the chat window.
+- **Menu and Playing positions**. You can capture them with the capture buttons under the Positions settings button in the appearance settings. Positions can also be reset.
+- **Filters** for users and words. They don't moderate your actual chat, just what the window shows. The `Blocklist` hides matching messages, and the `Allowlist` shows only matching ones.
+- **A TTS system**, with 3 voices to pick from (based on Flite). It has the ability to duck game and note audio and includes a floating transport with quick settings that are synced to the mod settings.
 
-Version 0.10.0 changes the mod's ID from `SimpleBSStreamChat` to `StandaloneStreamChat`, so ModsBeforeFriday installs it as a separate mod instead of upgrading the old one. Remove the old SimpleBSStreamChat entry after installing. If both are installed, the chat panel shows a reminder. Your settings and saved request queue are copied over the first time the new version starts.
+To connect to your chat, visit the `Connections` tab in the mod settings, then enter your platform connection. Platforms can also be enabled and disabled here.
 
 ## Credits
 
@@ -104,6 +106,7 @@ license files are included inside the QMOD and alongside it in release ZIPs.
 | [fmt](https://github.com/fmtlib/fmt) | Text formatting used throughout the native implementation. | [MIT license and exception](licenses/LICENSE.fmt) |
 | [utfcpp](https://github.com/nemtrif/utfcpp), by Nemanja Trifunovic and contributors | UTF-8 utilities supplied through the logging dependency. | [Boost Software License](licenses/LICENSE.utfcpp) |
 | [And64InlineHook](https://github.com/Rprop/And64InlineHook), by Rprop | Inline hooking compiled into the 1.40.8 build. | [MIT notice from the compiled source](licenses/LICENSE.And64InlineHook) |
+| [Flite](https://github.com/festvox/flite), by Carnegie Mellon University and others | Text-to-speech engine and the three built-in voices. | [Flite license](licenses/LICENSE.Flite) |
 
 ### Services and community content
 
