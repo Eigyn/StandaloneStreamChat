@@ -27,6 +27,10 @@ namespace StandaloneStreamChat::UI::Icons {
     /// A sliced backdrop sprite with `radius`-unit rounded corners on a canvas
     /// with `referencePixelsPerUnit`; null for 0 (square corners). Cached.
     UnityEngine::Sprite* RoundedPanel(float radius, float referencePixelsPerUnit);
+    /// A white outline with an empty middle, sliced, to draw around a settings window. It
+    /// belongs on an image reaching WindowBorderOutset units past the window on each side.
+    UnityEngine::Sprite* WindowBorder();
+    inline constexpr float WindowBorderOutset = 0.15f;
     /// Twitch/YouTube/Kick logo; null for System.
     UnityEngine::Sprite* Platform(Chat::ChatPlatform platform);
 

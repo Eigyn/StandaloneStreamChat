@@ -291,6 +291,8 @@ namespace StandaloneStreamChat {
         }
         if (auto it = doc.FindMember("HideCommands"); it != doc.MemberEnd())
             config.hideCommands = !it->value.IsFalse();
+        if (auto it = doc.FindMember("HideFilteredWords"); it != doc.MemberEnd())
+            config.hideFilteredWords = !it->value.IsFalse();
         if (auto it = doc.FindMember("Speech"); it != doc.MemberEnd() && it->value.IsObject()) {
             rapidjson::Document speech;
             speech.CopyFrom(it->value, speech.GetAllocator());
@@ -365,6 +367,7 @@ namespace StandaloneStreamChat {
         writer.Key("FilterWords"); writeList(config.filterWords);
         writer.Key("FilterWordsAllow"); writer.Bool(config.filterWordsAllow);
         writer.Key("HideCommands"); writer.Bool(config.hideCommands);
+        writer.Key("HideFilteredWords"); writer.Bool(config.hideFilteredWords);
         rapidjson::Document speech;
         speech.SetObject();
         Speech::writeSettings(speech, config.speech);

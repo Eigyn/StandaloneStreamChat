@@ -1,6 +1,7 @@
 #include "UI/TextureHost.hpp"
 #include "UI/ChatPanel.hpp"
 #include "UI/PanelTexture.hpp"
+#include "UI/Settings.hpp"
 #include "UI/SettingsBsml.hpp"
 #include "UI/TextureLibrary.hpp"
 #include "Config.hpp"
@@ -78,6 +79,7 @@ namespace StandaloneStreamChat {
             if (!scrollView->_platformHelper)
                 scrollView->_platformHelper = platformHelper;
         }
+        UI::AddWindowBorders(view);
         current = host;
         host->Populate();
         return host;

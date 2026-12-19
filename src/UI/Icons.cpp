@@ -111,6 +111,27 @@ namespace StandaloneStreamChat::UI::Icons {
             return texture;
         }
 
+        // A rounded square to slice, so only its corners keep their shape.
+        constexpr int Corner = 32;
+        constexpr int RoundedSize = Corner * 2 + 2;
+
+        // How far a pixel is inside the rounded square's edge.
+        float RoundedDepth(float x, float y) {
+            float dx = std::max({Corner - x, 0.0f, x - (RoundedSize - Corner)});
+            float dy = std::max({Corner - y, 0.0f, y - (RoundedSize - Corner)});
+            return Corner - std::hypot(dx, dy);
+        }
+
+        // The corner's on-screen size comes from the sprite's pixels-per-unit: a sliced border
+        // of Corner px spans Corner / (ppu / reference) units, so ppu = Corner * reference / radius.
+        UnityEngine::Sprite* SliceRounded(UnityEngine::Texture2D* texture, float radius, float referencePixelsPerUnit) {
+            auto sprite = UnityEngine::Sprite::Create(texture, UnityEngine::Rect(0.0f, 0.0f, RoundedSize, RoundedSize), UnityEngine::Vector2(0.5f, 0.5f),
+                                                      Corner * referencePixelsPerUnit / radius, 0, UnityEngine::SpriteMeshType::FullRect,
+                                                      UnityEngine::Vector4(Corner, Corner, Corner, Corner)).ptr();
+            sprite->set_hideFlags(UnityEngine::HideFlags::DontUnloadUnusedAsset);
+            return sprite;
+        }
+
         template <typename Coverage>
         UnityEngine::Sprite* Draw(int size, Coverage coverage) {
             auto sprite = BSML::Utilities::LoadSpriteFromTexture(DrawTexture(size, coverage));
@@ -188,28 +209,32 @@ namespace StandaloneStreamChat::UI::Icons {
     UnityEngine::Sprite* RoundedPanel(float radius, float referencePixelsPerUnit) {
         if (radius <= 0.0f || referencePixelsPerUnit <= 0.0f)
             return nullptr;
-        // One antialiased rounded square, sliced so only its corners keep
-        // their shape. The corner's on-screen size comes from the sprite's
-        // pixels-per-unit: a sliced border of Corner px spans
-        // Corner / (ppu / reference) units, so ppu = Corner * reference / radius.
-        constexpr int Corner = 32;
-        constexpr int Size = Corner * 2 + 2;
         static auto& texture = *new SafeUnityPtr<UnityEngine::Texture2D*>;
         static auto& sprites = *new std::map<std::pair<int, int>, SpriteSlot>;  // by (radius, reference) in hundredths
         if (!texture) {
             sprites.clear();
-            texture = DrawTexture(Size, [](float x, float y) {
-                float dx = std::max({Corner - x, 0.0f, x - (Size - Corner)});
-                float dy = std::max({Corner - y, 0.0f, y - (Size - Corner)});
-                return Corner - std::hypot(dx, dy) + 0.5f;
-            });
+            texture = DrawTexture(RoundedSize, [](float x, float y) { return RoundedDepth(x, y) + 0.5f; });
         }
         auto& sprite = sprites[{static_cast<int>(std::lround(radius * 100.0f)), static_cast<int>(std::lround(referencePixelsPerUnit * 100.0f))}];
+        if (!sprite)
+            sprite = SliceRounded(texture.ptr(), radius, referencePixelsPerUnit);
+        return sprite.ptr();
+    }
+
+    UnityEngine::Sprite* WindowBorder() {
+        static auto& sprite = *new SpriteSlot;
         if (!sprite) {
-            sprite = UnityEngine::Sprite::Create(texture.ptr(), UnityEngine::Rect(0.0f, 0.0f, Size, Size), UnityEngine::Vector2(0.5f, 0.5f),
-                                                 Corner * referencePixelsPerUnit / radius, 0, UnityEngine::SpriteMeshType::FullRect,
-                                                 UnityEngine::Vector4(Corner, Corner, Corner, Corner)).ptr();
-            sprite->set_hideFlags(UnityEngine::HideFlags::DontUnloadUnusedAsset);
+            // In canvas units. BSML's window has corners of about 1 and a soft edge of about 0.1,
+            // so the outline starts just inside the window to leave no gap.
+            constexpr float Radius = 1.0f + WindowBorderOutset;
+            constexpr float Width = WindowBorderOutset + 0.15f;
+            constexpr float WidthPixels = Width * Corner / Radius;
+            constexpr float MenuPixelsPerUnit = 10.0f;  // of the game's menu canvases
+            auto texture = DrawTexture(RoundedSize, [](float x, float y) {
+                float depth = RoundedDepth(x, y);
+                return std::min(depth, WidthPixels - depth) + 0.5f;
+            });
+            sprite = SliceRounded(texture, Radius, MenuPixelsPerUnit);
         }
         return sprite.ptr();
     }

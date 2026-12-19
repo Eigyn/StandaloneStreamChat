@@ -12,6 +12,8 @@ namespace StandaloneStreamChat::UI {
     // BSML's vertical/horizontal tags and buttons add ContentSizeFitters by
     // default; fixed size-delta/pref-size values alone do not stop those fitters
     // from resizing the controls when the tab opens or a button is hovered.
+    // BSML starts a modifier-container 3 units up, too close to the tab buttons.
+    // A toggle placed this way hangs from its top edge, so half its height centers it.
     // Each filter list is centered under its title; SettingsHost moves the
     // list's scrollbar onto the window's right edge, clear of the list.
     // The other windows are columns of rows with a background. Their height comes from the rows'
@@ -23,19 +25,28 @@ namespace StandaloneStreamChat::UI {
   <tab-selector tab-tag='tabs'/>
 
   <tab tags='tabs' tab-name='Connections'>
-    <vertical horizontal-fit='PreferredSize' vertical-fit='PreferredSize' spacing='2'>
-      <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='0'>
-        <string-setting text='Twitch Channel' value='twitchChannel' apply-on-change='true' hover-hint='Your Twitch channel name (without #)'/>
-        <toggle-setting text='Enable Twitch' value='enableTwitch' apply-on-change='true'/>
-      </vertical>
-      <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='0'>
-        <string-setting text='YouTube Channel' value='youTubeChannel' apply-on-change='true' hover-hint='Your @handle, channel id (UC...) or an 11-character video id'/>
-        <toggle-setting text='Enable YouTube' value='enableYouTube' apply-on-change='true'/>
-      </vertical>
-      <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='0'>
-        <string-setting text='Kick Channel' value='kickChannel' apply-on-change='true' hover-hint='Your Kick channel slug, profile URL, or numeric chatroom id'/>
-        <toggle-setting text='Enable Kick' value='enableKick' apply-on-change='true'/>
-      </vertical>
+    <vertical horizontal-fit='PreferredSize' vertical-fit='PreferredSize' spacing='3'>
+      <horizontal bg='round-rect-panel' pad='1' pad-left='3' pad-right='2' spacing='3'>
+        <image id='twitchIcon' pref-width='10' pref-height='10'/>
+        <vertical child-control-height='false' spacing='0'>
+          <string-setting text='Twitch Channel' value='twitchChannel' apply-on-change='true' click-off-closes='true' hover-hint='Your Twitch channel name (without #)'/>
+          <toggle-setting text='Enable Twitch' value='enableTwitch' apply-on-change='true'/>
+        </vertical>
+      </horizontal>
+      <horizontal bg='round-rect-panel' pad='1' pad-left='3' pad-right='2' spacing='3'>
+        <image id='youTubeIcon' pref-width='10' pref-height='10'/>
+        <vertical child-control-height='false' spacing='0'>
+          <string-setting text='YouTube Channel' value='youTubeChannel' apply-on-change='true' click-off-closes='true' hover-hint='Your @handle, channel id (UC...) or an 11-character video id'/>
+          <toggle-setting text='Enable YouTube' value='enableYouTube' apply-on-change='true'/>
+        </vertical>
+      </horizontal>
+      <horizontal bg='round-rect-panel' pad='1' pad-left='3' pad-right='2' spacing='3'>
+        <image id='kickIcon' pref-width='10' pref-height='10'/>
+        <vertical child-control-height='false' spacing='0'>
+          <string-setting text='Kick Channel' value='kickChannel' apply-on-change='true' click-off-closes='true' hover-hint='Your Kick channel slug, profile URL, or numeric chatroom id'/>
+          <toggle-setting text='Enable Kick' value='enableKick' apply-on-change='true'/>
+        </vertical>
+      </horizontal>
     </vertical>
   </tab>
 
@@ -48,7 +59,7 @@ namespace StandaloneStreamChat::UI {
 
   <tab tags='tabs' tab-name='Requests'>
     <horizontal horizontal-fit='PreferredSize' spacing='3' child-align='UpperCenter'>
-      <vertical spacing='2'>
+      <vertical spacing='3'>
         <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='0'>
           <text text='Queue' font-size='4' align='Center' word-wrapping='false' pref-width='64' size-delta-y='5'/>
           <toggle-setting text='Enable Requests' pref-width='64' value='enableSongRequests' apply-on-change='true' hover-hint='Allow chat to add BeatSaver map requests with !bsr followed by the map key. Viewers take back their latest one with !wrongsong or !oops.'/>
@@ -58,7 +69,7 @@ namespace StandaloneStreamChat::UI {
           <slider-setting text='Max Queue Size' pref-width='64' value='maxQueueSize' min='5' max='100' increment='5' integer-only='true' apply-on-change='true' hover-hint='Viewers cannot add requests once the queue is this long. Mods and broadcaster are exempt.'/>
         </vertical>
       </vertical>
-      <vertical spacing='2'>
+      <vertical spacing='3'>
         <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='0'>
           <text text='Viewers' font-size='4' align='Center' word-wrapping='false' pref-width='64' size-delta-y='5'/>
           <slider-setting text='Cooldown' pref-width='64' value='requestCooldown' min='0' max='600' increment='5' integer-only='true' apply-on-change='true' hover-hint='Per-viewer cooldown in seconds. Mods and broadcaster are exempt.'/>
@@ -74,27 +85,30 @@ namespace StandaloneStreamChat::UI {
     </horizontal>
   </tab>
 
-  <tab tags='tabs' tab-name='Filters' size-delta-y='62'>
-    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='-34' anchor-pos-y='-21' size-delta-x='64' size-delta-y='40'>
+  <tab tags='tabs' tab-name='Filters' size-delta-y='65'>
+    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='-33.5' anchor-pos-y='-20' size-delta-x='64' size-delta-y='40'>
       <text text='Users' font-size='4' align='Center' word-wrapping='false' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='0' anchor-pos-y='15.5' size-delta-x='60' size-delta-y='5'/>
       <list id='userFilterList' select-cell='userSelected' list-style='Simple' visible-cells='5' cell-size='6' list-width='46' show-scrollbar='true' expand-cell='true' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='0' anchor-pos-y='-3' size-delta-x='46' size-delta-y='30'/>
     </bg>
-    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='-34' anchor-pos-y='-48' size-delta-x='64' size-delta-y='10'>
+    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='-33.5' anchor-pos-y='-48' size-delta-x='64' size-delta-y='10'>
       <button text='Add' on-click='addUser' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='-22' anchor-pos-y='0' size-delta-x='18' size-delta-y='8' hover-hint='Type a name to add to the list.'/>
       <button id='userModeButton' text='Blocklist' on-click='toggleUserMode' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='0' anchor-pos-y='0' size-delta-x='24' size-delta-y='8' hover-hint='Blocklist: hide these users, and ignore their requests. Allowlist: show only these users (an empty Allowlist shows everyone; requests still work).'/>
       <button text='Remove' on-click='removeUser' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='22' anchor-pos-y='0' size-delta-x='18' size-delta-y='8' hover-hint='Remove the picked name, or all of them.'/>
     </bg>
-    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='34' anchor-pos-y='-21' size-delta-x='64' size-delta-y='40'>
+    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='33.5' anchor-pos-y='-20' size-delta-x='64' size-delta-y='40'>
       <text text='Words' font-size='4' align='Center' word-wrapping='false' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='0' anchor-pos-y='15.5' size-delta-x='60' size-delta-y='5'/>
       <list id='wordFilterList' select-cell='wordSelected' list-style='Simple' visible-cells='5' cell-size='6' list-width='46' show-scrollbar='true' expand-cell='true' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='0' anchor-pos-y='-3' size-delta-x='46' size-delta-y='30'/>
     </bg>
-    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='34' anchor-pos-y='-48' size-delta-x='64' size-delta-y='10'>
+    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='33.5' anchor-pos-y='-48' size-delta-x='64' size-delta-y='10'>
       <button text='Add' on-click='addWord' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='-22' anchor-pos-y='0' size-delta-x='18' size-delta-y='8' hover-hint='Type a word or phrase to add to the list. Whole words only, any case.'/>
       <button id='wordModeButton' text='Blocklist' on-click='toggleWordMode' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='0' anchor-pos-y='0' size-delta-x='24' size-delta-y='8' hover-hint='Blocklist: hide messages with these words, and ignore their requests. Allowlist: show only messages with one of them (an empty Allowlist shows everything; requests still work).'/>
       <button text='Remove' on-click='removeWord' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='22' anchor-pos-y='0' size-delta-x='18' size-delta-y='8' hover-hint='Remove the picked word, or all of them.'/>
     </bg>
-    <toggle-setting text='Hide Commands' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='0' anchor-pos-y='-58.5' size-delta-x='64' size-delta-y='7' value='hideCommands' apply-on-change='true' hover-hint='Keep messages that start with ! out of the chat. !bsr, !wrongsong and !tts still work.'/>
-    <modal-keyboard id='filterKeyboard' clear-on-open='true'/>
+    <bg bg='round-rect-panel' horizontal-fit='Unconstrained' vertical-fit='Unconstrained' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='1' anchor-max-y='1' anchor-pos-x='0' anchor-pos-y='-60.5' size-delta-x='131' size-delta-y='9'>
+      <toggle-setting text='Hide Commands' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='-33.5' anchor-pos-y='3.5' size-delta-x='60' size-delta-y='7' value='hideCommands' apply-on-change='true' hover-hint='Keep messages that start with ! out of the chat. !bsr, !wrongsong and !tts still work.'/>
+      <toggle-setting text='Hide Filtered Words' anchor-min-x='0.5' anchor-max-x='0.5' anchor-min-y='0.5' anchor-max-y='0.5' anchor-pos-x='33.5' anchor-pos-y='3.5' size-delta-x='60' size-delta-y='7' value='hideFilteredWords' apply-on-change='true' hover-hint='Show the word list above as ******, so viewers cannot read it while you stream. The words still work.'/>
+    </bg>
+    <modal-keyboard id='filterKeyboard' clear-on-open='true' click-off-closes='true'/>
     <modal id='removeModal' click-off-closes='true' move-to-center='true' size-delta-x='60' size-delta-y='42'>
       <vertical pad='3' spacing='1' child-control-height='false' child-align='MiddleCenter'>
         <text id='removeText' text='Remove?' font-size='3.4' align='Center' word-wrapping='true' rich-text='false' pref-width='54' size-delta-y='10'/>
@@ -142,7 +156,7 @@ namespace StandaloneStreamChat::UI {
   </tab>
 
   <tab tags='tabs' tab-name='General'>
-    <modifier-container bg='round-rect-panel' child-expand-width='true' horizontal-fit='PreferredSize' pad-top='2'>
+    <modifier-container bg='round-rect-panel' child-expand-width='true' horizontal-fit='PreferredSize' pad-top='2' anchor-pos-y='0'>
       <toggle-setting text='Show Chat Window' value='showWindow' apply-on-change='true' hover-hint='Master switch for the floating chat panel'/>
       <toggle-setting text='Highlight Messages' value='highlightMessages' apply-on-change='true' hover-hint='Dark backdrop behind each message for readability'/>
       <toggle-setting text='Platform Icons' value='platformIcons' apply-on-change='true' hover-hint='Platform and user badge images in front of messages. Off = just name and message.'/>
@@ -221,14 +235,17 @@ namespace StandaloneStreamChat::UI {
     // others: a long wrapped text would make the page as wide as its one line.
     inline constexpr std::string_view PositionsBsml = R"BSML(
 <horizontal horizontal-fit='PreferredSize' pad-top='2' child-align='UpperCenter'>
-  <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='1'>
-    <text text='Menus' font-size='4' align='Center' word-wrapping='false' pref-width='64' size-delta-y='5'/>
-    <button text='Capture Menu Position' on-click='captureMenuPosition' pref-width='64' pref-height='8' size-delta-y='8' hover-hint='Save where the panel is now as its place in the menus.'/>
-    <text text='Songs' font-size='4' align='Center' word-wrapping='false' pref-width='64' size-delta-y='5'/>
-    <button text='Capture Playing Position' on-click='capturePlayingPosition' pref-width='64' pref-height='8' size-delta-y='8' hover-hint='Save where the panel is now as its place during songs, and turn Separate Playing Position on.'/>
-    <horizontal vertical-fit='Unconstrained' size-delta-y='6'/>
-    <button text='Clear Positions' on-click='clearPositions' pref-width='64' pref-height='8' size-delta-y='8' hover-hint='Reset the saved menu and song positions, and turn Separate Playing Position off.'/>
-    <toggle-setting text='Separate Playing Position' pref-width='64' value='separatePlayingPosition' apply-on-change='true' hover-hint='During songs, move the panel to the captured playing position. Off = it stays at the menu position. Dragging it in the pause menu saves the playing position.'/>
+  <vertical spacing='3'>
+    <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='1'>
+      <text text='Menus' font-size='4' align='Center' word-wrapping='false' pref-width='64' size-delta-y='5'/>
+      <button text='Capture Menu Position' on-click='captureMenuPosition' pref-width='64' pref-height='8' size-delta-y='8' hover-hint='Save where the panel is now as its place in the menus.'/>
+      <text text='Songs' font-size='4' align='Center' word-wrapping='false' pref-width='64' size-delta-y='5'/>
+      <button text='Capture Playing Position' on-click='capturePlayingPosition' pref-width='64' pref-height='8' size-delta-y='8' hover-hint='Save where the panel is now as its place during songs, and turn Separate Playing Position on.'/>
+    </vertical>
+    <vertical bg='round-rect-panel' pad='1' pad-left='2' pad-right='2' child-control-height='false' spacing='1'>
+      <button text='Clear Positions' on-click='clearPositions' pref-width='64' pref-height='8' size-delta-y='8' hover-hint='Reset the saved menu and song positions, and turn Separate Playing Position off.'/>
+      <toggle-setting text='Separate Playing Position' pref-width='64' value='separatePlayingPosition' apply-on-change='true' hover-hint='During songs, move the panel to the captured playing position. Off = it stays at the menu position. Dragging it in the pause menu saves the playing position.'/>
+    </vertical>
   </vertical>
 </horizontal>
 )BSML";

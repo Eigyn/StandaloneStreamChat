@@ -7,6 +7,7 @@
 #include "bsml/shared/BSML/Components/Keyboard/ModalKeyboard.hpp"
 #include "bsml/shared/BSML/Components/ModalView.hpp"
 
+#include "HMUI/ImageView.hpp"
 #include "HMUI/TableView.hpp"
 #include "System/Collections/Generic/List_1.hpp"
 #include "TMPro/TextMeshProUGUI.hpp"
@@ -29,6 +30,9 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, SettingsHost, UnityEngine::MonoBehav
     DECLARE_BSML_PROPERTY(bool, enableYouTube);
     DECLARE_BSML_PROPERTY(StringW, kickChannel);
     DECLARE_BSML_PROPERTY(bool, enableKick);
+    DECLARE_INSTANCE_FIELD(HMUI::ImageView*, twitchIcon);
+    DECLARE_INSTANCE_FIELD(HMUI::ImageView*, youTubeIcon);
+    DECLARE_INSTANCE_FIELD(HMUI::ImageView*, kickIcon);
 
     // Appearance
     DECLARE_BSML_PROPERTY(float, curveAmount);
@@ -91,6 +95,7 @@ DECLARE_CLASS_CODEGEN(StandaloneStreamChat, SettingsHost, UnityEngine::MonoBehav
     DECLARE_INSTANCE_METHOD(void, removeAll);
     DECLARE_INSTANCE_METHOD(void, cancelRemove);
     DECLARE_BSML_PROPERTY(bool, hideCommands);
+    DECLARE_BSML_PROPERTY(bool, hideFilteredWords);
 
     // TTS. The bar's quick settings show some of these as well; a change in one view shows in both.
     DECLARE_INSTANCE_FIELD(UnityEngine::RectTransform*, ttsControls);  // around them, on those two views

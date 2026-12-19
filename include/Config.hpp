@@ -123,8 +123,9 @@ namespace StandaloneStreamChat {
         bool filterUsersAllow = false;
         std::vector<std::string> filterWords;
         bool filterWordsAllow = false;
-        bool hideCommands = false;
-        bool filterSettingsInvalid = false;  // startup warning only, never saved  // keep "!" messages out of the feed
+        bool hideCommands = false;       // keep "!" messages out of the feed
+        bool hideFilteredWords = false;  // mask the word list in the settings, for streaming
+        bool filterSettingsInvalid = false;  // startup warning only, never saved
 
         // Text to speech, saved as the "Speech" object. Main thread only.
         Speech::Settings speech;

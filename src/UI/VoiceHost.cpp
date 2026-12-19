@@ -1,4 +1,5 @@
 #include "UI/VoiceHost.hpp"
+#include "UI/Settings.hpp"
 #include "UI/SettingsBsml.hpp"
 #include "Speech/Speech.hpp"
 #include "Speech/Voices.hpp"
@@ -22,6 +23,7 @@ namespace StandaloneStreamChat {
             if (!scrollView->_platformHelper)
                 scrollView->_platformHelper = platformHelper;
         }
+        UI::AddWindowBorders(view);
         host->Populate();
         return host;
     }

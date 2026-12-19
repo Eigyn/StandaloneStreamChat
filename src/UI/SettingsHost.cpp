@@ -150,6 +150,8 @@ namespace {
     }
 
     std::vector<std::string>& FilterEntries(bool words) { return words ? GetConfig().filterWords : GetConfig().filterUsers; }
+    // What the Filters tab shows for an entry. Viewers of the stream can see that tab too.
+    std::string FilterLabel(bool words, std::string const& entry) { return words && GetConfig().hideFilteredWords ? "******" : entry; }
     bool& FilterAllows(bool words) { return words ? GetConfig().filterWordsAllow : GetConfig().filterUsersAllow; }
 
     // Also takes what's already in the feed out if it's now filtered.
@@ -305,6 +307,12 @@ namespace StandaloneStreamChat {
         GetConfig().hideCommands = value;
         FiltersChanged();
     }
+    bool SettingsHost::get_hideFilteredWords() { return GetConfig().hideFilteredWords; }
+    void SettingsHost::set_hideFilteredWords(bool value) {
+        GetConfig().hideFilteredWords = value;
+        SaveConfig();
+        RefreshFilterWindow(true);
+    }
 
     void SettingsHost::SetUpFilters() {
         if (!userFilterList || !wordFilterList)
@@ -329,7 +337,7 @@ namespace StandaloneStreamChat {
         auto data = list->data;
         data.clear();
         for (auto const& entry : FilterEntries(words))
-            data.push_back(BSML::CustomCellInfo::construct(StringW(entry)));
+            data.push_back(BSML::CustomCellInfo::construct(StringW(FilterLabel(words, entry))));
         list->tableView->ReloadData();
         list->tableView->ClearSelection();
         (words ? _selectedWord : _selectedUser) = -1;
@@ -379,7 +387,7 @@ namespace StandaloneStreamChat {
         int selected = words ? _selectedWord : _selectedUser;
         bool picked = selected >= 0 && static_cast<size_t>(selected) < entries.size();
         if (removeText)
-            removeText->set_text(picked ? "Remove \"" + entries[selected] + "\"?"
+            removeText->set_text(picked ? "Remove \"" + FilterLabel(words, entries[selected]) + "\"?"
                                  : entries.empty() ? std::string("This list is empty.")
                                                    : std::string("Pick an entry in the list first, or remove them all."));
         if (removeSelectedButton)

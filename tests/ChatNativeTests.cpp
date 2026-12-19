@@ -364,6 +364,8 @@ void ConfigFiles() {
     fs::create_directory(dir / "SimpleBSStreamChat.Requests.json");
     LoadConfig();
     Check(GetConfig().panelTexture.empty() && GetConfig().panelTextureFit == 1, "existing users start without a texture");
+    Check(!GetConfig().hideFilteredWords, "the word list starts readable");
+    GetConfig().hideFilteredWords = true;
     GetConfig().panelTexture = "custom:A test.png";
     GetConfig().panelTextureFit = 2;
     GetConfig().panelTextureSize = 45;
@@ -375,7 +377,9 @@ void ConfigFiles() {
     GetConfig().panelTextureFit = 0;
     GetConfig().panelTextureSize = GetConfig().panelTextureOpacity = 0.0f;
     GetConfig().twitchChannel.clear();
+    GetConfig().hideFilteredWords = false;
     LoadConfig();
+    Check(GetConfig().hideFilteredWords, "a hidden word list stays hidden after a restart");
     Check(GetConfig().twitchChannel == "newchannel" && fs::exists(queue), "settings and queue survive a later launch");
     Check(GetConfig().panelTexture == "custom:A test.png" && GetConfig().panelTextureFit == 2 &&
               GetConfig().panelTextureSize == 45 && GetConfig().panelTextureOpacity == 1.5f, "texture settings survive a restart");
