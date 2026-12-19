@@ -212,6 +212,29 @@ TEST(policy_limits_length_to_both_caps) {
   CHECK(fastItem->text.size() > 114);
 }
 
+TEST(policy_utterance_cap_follows_the_character_limit_and_rate) {
+  std::string longText;
+  for (int i = 0; i < 100; ++i) longText += "word" + std::to_string(i) + " ";
+  PolicyConfig config;
+  config.maxChars = 200;
+  for (const float rate : {0.5f, 1.0f, 1.35f, 2.0f}) {
+    config.rate = rate;
+    config.maxUtteranceMs = utteranceCapFor(config);
+    MessagePolicy policy{config};
+    Verdict v = Verdict::Accepted;
+    const auto item = policy.evaluate(make("1", "a", longText), kNow, v);
+    CHECK(item->text.size() <= 200);
+    CHECK(item->text.size() > 190);  // The whole limit is usable at every speed.
+  }
+  config.rate = 1.0f;
+  CHECK_EQ(utteranceCapFor(config), TimeMs{14000});
+  config.maxChars = 40;
+  CHECK_EQ(utteranceCapFor(config), kMinUtteranceCapMs);
+  config.maxChars = 300;
+  config.rate = 0.5f;
+  CHECK_EQ(utteranceCapFor(config), kMaxUtteranceCapMs);
+}
+
 TEST(policy_deletion_arriving_before_its_message) {
   MessagePolicy policy{PolicyConfig{}};
   policy.noteClear({Platform::Twitch, ClearKind::Message, "chan", "1", kNow}, kNow);

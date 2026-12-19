@@ -21,6 +21,10 @@ class SpeechQueue {
  public:
   explicit SpeechQueue(QueueLimits limits);
 
+  // Applies from the next push or expire.
+  void setLimits(QueueLimits limits) noexcept { limits_ = limits; }
+  const QueueLimits& limits() const noexcept { return limits_; }
+
   // Always accepts the new item, then discards the oldest pending work until the
   // limits hold again, so a flood favors the most recent messages.
   void push(SpeechItem item);

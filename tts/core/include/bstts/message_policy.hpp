@@ -13,6 +13,10 @@
 
 namespace bstts {
 
+// The least and most time one utterance may take (see utteranceCapFor).
+inline constexpr TimeMs kMinUtteranceCapMs = 8000;
+inline constexpr TimeMs kMaxUtteranceCapMs = 30000;
+
 enum class ReadingMode : std::uint8_t { AllChat, PrefixOnly };
 
 // Defaults from docs/PLAN.md section 7. Calibrated against the Quest 3 voice benchmark,
@@ -23,7 +27,7 @@ struct PolicyConfig {
   bool speakName = true;
   bool speakPlatform = false;
   std::size_t maxChars = 160;
-  TimeMs maxUtteranceMs = 8000;
+  TimeMs maxUtteranceMs = kMinUtteranceCapMs;
   float msPerChar = 70.0f;
   float rate = 1.0f;
   TimeMs maxAgeMs = 15000;
@@ -35,6 +39,11 @@ struct PolicyConfig {
   std::vector<std::string> deniedWords;
   CleanupOptions cleanup;
 };
+
+// A maxUtteranceMs that lets maxChars of ordinary text finish at the configured rate, within
+// the limits above. Numbers and symbols take about five times as long to say, so without a
+// cap a short line of them could hold the speech for over a minute.
+TimeMs utteranceCapFor(const PolicyConfig& config) noexcept;
 
 enum class Verdict : std::uint8_t {
   Accepted,

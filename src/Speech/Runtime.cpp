@@ -16,8 +16,8 @@ namespace StandaloneStreamChat::Speech {
     namespace {
         using bstts::TimeMs;
 
-        // All supported voices run at 16 kHz or lower, so eight seconds fits in 256 KiB.
-        constexpr std::size_t kCapacitySamples = 16000 * 8;
+        // All supported voices run at 16 kHz or lower, so the longest utterance fits in 1 MB.
+        constexpr std::size_t kCapacitySamples = 16000 * bstts::kMaxUtteranceCapMs / 1000;
         constexpr TimeMs kStatsIntervalMs = 30'000;
 
         // In kVoices order.
@@ -39,6 +39,7 @@ namespace StandaloneStreamChat::Speech {
             policy.mode = settings.prefixOnly ? bstts::ReadingMode::PrefixOnly : bstts::ReadingMode::AllChat;
             policy.userCooldownMs = static_cast<TimeMs>(settings.userCooldownSeconds) * 1000;
             policy.maxChars = static_cast<std::size_t>(settings.maxChars);
+            policy.maxUtteranceMs = bstts::utteranceCapFor(policy);
             return policy;
         }
 

@@ -30,6 +30,15 @@ void storeMax(std::atomic<float>& target, float value) noexcept {
   }
 }
 
+// The configured limits suit utterances at the shortest cap. A longer cap adds the same time
+// to both, or a long message would expire, or be pushed out by, everything waiting with it.
+QueueLimits limitsFor(QueueLimits limits, const PolicyConfig& policy) noexcept {
+  const TimeMs extra = std::max<TimeMs>(policy.maxUtteranceMs - kMinUtteranceCapMs, 0);
+  limits.maxAgeMs += extra;
+  limits.maxBacklogMs += extra;
+  return limits;
+}
+
 }  // namespace
 
 TimeMs monotonicMs() noexcept {
@@ -83,7 +92,7 @@ SpeechService::SpeechService(ServiceConfig config, ITtsEngine& engine, SpeechOut
       output_(output),
       clock_(clock),
       policy_(config_.policy),
-      queue_(config_.queue) {
+      queue_(limitsFor(config_.queue, config_.policy)) {
   rate_.store(config_.policy.rate, std::memory_order_relaxed);
   pauseWithGame_.store(config_.pauseWithGame, std::memory_order_relaxed);
   betweenSongsOnly_.store(config_.betweenSongsOnly, std::memory_order_relaxed);
@@ -368,7 +377,7 @@ bool SpeechService::preflight(const SpeechItem& item, TimeMs now) {
     staleDropped_.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
-  if (now - item.originMs > config_.queue.maxAgeMs) {
+  if (now - item.originMs > queue_.limits().maxAgeMs) {
     expiredDropped_.fetch_add(1, std::memory_order_relaxed);
     return false;
   }
@@ -482,7 +491,10 @@ TimeMs SpeechService::step(TimeMs now) {
     newPolicy.swap(pendingPolicy_);
     testText.swap(pendingTest_);
   }
-  if (newPolicy) policy_.setConfig(std::move(*newPolicy));
+  if (newPolicy) {
+    queue_.setLimits(limitsFor(config_.queue, *newPolicy));
+    policy_.setConfig(std::move(*newPolicy));
+  }
   if (testText) {
     SpeechItem item;
     item.platform = Platform::Twitch;

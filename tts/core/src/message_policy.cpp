@@ -250,8 +250,7 @@ std::optional<SpeechItem> MessagePolicy::decide(const ChatMessage& message, Time
     }
   }
 
-  // The utterance cap can be tighter than the character limit: at the measured speaking
-  // rate, 160 characters would need well over the 8 seconds an utterance may last.
+  // The utterance cap can be tighter than the character limit, such as at a slow rate.
   const float charsForCap = static_cast<float>(config_.maxUtteranceMs) * config_.rate /
                             std::max(config_.msPerChar, 1.0f);
   const std::size_t limit =
@@ -278,6 +277,11 @@ std::optional<SpeechItem> MessagePolicy::decide(const ChatMessage& message, Time
   item.text = std::move(line);
   verdict = Verdict::Accepted;
   return item;
+}
+
+TimeMs utteranceCapFor(const PolicyConfig& config) noexcept {
+  const float wanted = static_cast<float>(config.maxChars) * config.msPerChar / std::max(config.rate, 0.1f);
+  return std::clamp(static_cast<TimeMs>(std::ceil(wanted)), kMinUtteranceCapMs, kMaxUtteranceCapMs);
 }
 
 void MessagePolicy::noteClear(const ChatClearEvent& event, TimeMs now) noexcept {

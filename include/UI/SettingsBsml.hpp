@@ -135,7 +135,7 @@ namespace StandaloneStreamChat::UI {
           <toggle-setting text='Say Names' pref-width='64' value='ttsSpeakName' apply-on-change='true' hover-hint='Start each message with who sent it.'/>
           <toggle-setting text='Say Platform' pref-width='64' value='ttsSpeakPlatform' apply-on-change='true' hover-hint='Add which platform it came from, after the name.'/>
           <toggle-setting text='Only !tts Messages' pref-width='64' value='ttsPrefixOnly' apply-on-change='true' hover-hint='Only read messages that start with !tts.'/>
-          <slider-setting text='Max Length' pref-width='64' value='ttsMaxChars' min='40' max='160' increment='10' integer-only='true' apply-on-change='true' hover-hint='Longer messages are cut at a word boundary.'/>
+          <slider-setting text='Max Length' pref-width='64' value='ttsMaxChars' min='40' max='200' increment='10' integer-only='true' apply-on-change='true' hover-hint='Longer messages are cut at a word boundary.'/>
         </vertical>
       </vertical>
       <vertical spacing='3'>

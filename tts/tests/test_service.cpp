@@ -50,8 +50,8 @@ class FakeEngine final : public ITtsEngine {
 };
 
 struct Rig {
-  explicit Rig(ServiceConfig config = {})
-      : output(8000, 1), service(std::move(config), engine, output, &FakeClock::read) {
+  explicit Rig(ServiceConfig config = {}, std::size_t capacity = 8000)
+      : output(capacity, 1), service(std::move(config), engine, output, &FakeClock::read) {
     FakeClock::now = 1000;
     service.initializeEngine();
   }
@@ -734,6 +734,44 @@ TEST(service_policy_settings_apply_on_the_next_step) {
   rig.say("first");
   rig.step();
   CHECK_EQ(rig.engine.spoken.back(), "first");
+}
+
+TEST(service_messages_wait_out_a_long_one) {
+  Rig rig({}, 30000);
+  rig.engine.samplesPerChar = 70;  // Speaks at the rate the policy expects.
+  PolicyConfig policy;
+  policy.speakName = false;
+  policy.maxChars = 200;
+  policy.maxUtteranceMs = utteranceCapFor(policy);
+  rig.service.updatePolicy(policy);  // As when the setting is raised during a session.
+  std::string longText;
+  for (int i = 0; i < 100; ++i) longText += "word" + std::to_string(i) + " ";
+
+  rig.say(longText);
+  rig.step();
+  CHECK(rig.engine.spoken.back().size() > 190);
+  rig.say(longText);
+  rig.step();
+  rig.say("short");
+  rig.step();
+  // The short message did not push out the long one ahead of it.
+  CHECK_EQ(rig.service.queuedCount(), std::uint32_t{2});
+
+  for (int second = 0; second < 14; ++second) {
+    rig.render(1000);
+    rig.advance(1000);
+  }
+  CHECK_EQ(rig.service.stats().spoken, std::uint64_t{1});
+  rig.advance(2000);  // The gap between utterances.
+  CHECK_EQ(rig.engine.spoken.size(), std::size_t{2});
+  CHECK_EQ(rig.service.queuedCount(), std::uint32_t{1});
+
+  // Lowering the setting brings back the normal age limit.
+  policy.maxChars = 100;
+  policy.maxUtteranceMs = utteranceCapFor(policy);
+  rig.service.updatePolicy(policy);
+  rig.step();
+  CHECK_EQ(rig.service.queuedCount(), std::uint32_t{0});
 }
 
 TEST(service_test_speech_ignores_policy_but_uses_the_queue) {

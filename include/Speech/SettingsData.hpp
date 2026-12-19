@@ -29,7 +29,7 @@ inline constexpr float kRateMin = 0.5f;
 inline constexpr float kRateMax = 2.0f;
 inline constexpr int kCooldownSecondsMax = 60;
 inline constexpr int kMaxCharsMin = 40;
-inline constexpr int kMaxCharsMax = 160;
+inline constexpr int kMaxCharsMax = 200;
 
 struct Settings {
     // "Enable TTS". Off by default, so an update never starts talking without being asked to.
