@@ -6,9 +6,13 @@
 A free Twitch, YouTube, and Kick stream chat mod for Beat Saber on Quest, packaged as
 a `.qmod`. Currently offered for Beat Saber versions 1.40.8 and 1.45.3 on Quest.
 
-StandaloneStreamChat is inspired by BeatSaberPlus and EnhancedStreamChat. See [Credits](#credits) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) for more information.
+StandaloneStreamChat was inspired by BeatSaberPlus and EnhancedStreamChat. See [Credits](#credits) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) for more information.
 
-> **AI NOTICE**: This mod was made with the use of AI (Claude and Codex) and was **extensively checked and tested** before being released! If you do not mind this disclaimer, here are the features of the mod:
+> **AI NOTICE**: This mod was made with the use of AI (Claude and Codex) and was **extensively checked and tested** before being released!
+
+### If you prefer a chat mod which wasnt made with AI, PLEASE check out [ChatUI](https://github.com/vcmikuu/U-ChatUI) by `laynia-x`!
+
+*and if you couldn't care... here are the features of the mod:*
 
 ## Features
 ![Screenshot](docs/images/stream-chat.jpg)
